@@ -1455,7 +1455,7 @@ diff --git a/net/minecraft/world/level/block/entity/HopperBlockEntity.java b/net
              if (!result && blockEntity.level.spigotConfig.hopperCheck > 1) {
                  blockEntity.setCooldown(blockEntity.level.spigotConfig.hopperCheck);
              }
-@@ -219,6 +243,14 @@ public class HopperBlockEntity extends RandomizableContainerBlockEntity implemen
+@@ -241,6 +265,14 @@ public class HopperBlockEntity extends RandomizableContainerBlockEntity implemen
                          org.leavesmc.leaves.protocol.PcaSyncProtocol.syncBlockEntityToClient(blockEntity);
                      }
                      // Leaves end - pca
@@ -1470,10 +1470,10 @@ diff --git a/net/minecraft/world/level/block/entity/HopperBlockEntity.java b/net
                      return true;
                  }
              }
-@@ -450,7 +482,15 @@ public class HopperBlockEntity extends RandomizableContainerBlockEntity implemen
-     // Paper end - Perf: Optimize Hoppers
- 
-     private static boolean ejectItems(Level level, BlockPos pos, HopperBlockEntity blockEntity) {
+@@ -479,7 +511,15 @@ public class HopperBlockEntity extends RandomizableContainerBlockEntity implemen
+             }
+         }
+         // Leaves end - hopper counter
 -        Container attachedContainer = getAttachedContainer(level, pos, blockEntity);
 +        Container attachedContainer = org.leavesmc.leaves.LeavesConfig.performance.sleepingBlockEntity ? blockEntity.getInsertInventory(level) : getAttachedContainer(level, pos, blockEntity); // Leaves - Lithium Sleeping Block Entity
 +            // Leaves start - Lithium Sleeping Block Entity
@@ -1487,7 +1487,7 @@ diff --git a/net/minecraft/world/level/block/entity/HopperBlockEntity.java b/net
          if (attachedContainer == null) {
              return false;
          } else {
-@@ -563,9 +603,17 @@ public class HopperBlockEntity extends RandomizableContainerBlockEntity implemen
+@@ -612,9 +652,17 @@ public class HopperBlockEntity extends RandomizableContainerBlockEntity implemen
      public static boolean suckInItems(Level level, Hopper hopper) {
          BlockPos blockPos = BlockPos.containing(hopper.getLevelX(), hopper.getLevelY() + 1.0, hopper.getLevelZ());
          BlockState blockState = level.getBlockState(blockPos);
@@ -1506,7 +1506,7 @@ diff --git a/net/minecraft/world/level/block/entity/HopperBlockEntity.java b/net
              skipPullModeEventFire = skipHopperEvents; // Paper - Perf: Optimize Hoppers
  
              for (int i : getSlots(sourceContainer, direction)) {
-@@ -578,7 +626,7 @@ public class HopperBlockEntity extends RandomizableContainerBlockEntity implemen
+@@ -627,7 +675,7 @@ public class HopperBlockEntity extends RandomizableContainerBlockEntity implemen
          } else {
              boolean flag = hopper.isGridAligned() && (!org.leavesmc.leaves.LeavesConfig.modify.oldMC.oldHopperSuckInBehavior && blockState.isCollisionShapeFullBlock(level, blockPos)) && !blockState.is(BlockTags.DOES_NOT_BLOCK_HOPPERS); // Leaves - oldHopperSuckInBehavior
              if (!flag) {
@@ -1515,7 +1515,7 @@ diff --git a/net/minecraft/world/level/block/entity/HopperBlockEntity.java b/net
                      if (addItem(hopper, itemEntity)) {
                          return true;
                      }
-@@ -876,6 +924,19 @@ public class HopperBlockEntity extends RandomizableContainerBlockEntity implemen
+@@ -926,6 +974,19 @@ public class HopperBlockEntity extends RandomizableContainerBlockEntity implemen
      }
  
      public void setCooldown(int cooldownTime) {
@@ -1535,7 +1535,7 @@ diff --git a/net/minecraft/world/level/block/entity/HopperBlockEntity.java b/net
          this.cooldownTime = cooldownTime;
      }
  
-@@ -895,6 +956,7 @@ public class HopperBlockEntity extends RandomizableContainerBlockEntity implemen
+@@ -945,6 +1006,7 @@ public class HopperBlockEntity extends RandomizableContainerBlockEntity implemen
      @Override
      protected void setItems(NonNullList<ItemStack> items) {
          this.items = items;
@@ -1543,7 +1543,7 @@ diff --git a/net/minecraft/world/level/block/entity/HopperBlockEntity.java b/net
      }
  
      public static void entityInside(Level level, BlockPos pos, BlockState state, Entity entity, HopperBlockEntity blockEntity) {
-@@ -909,4 +971,731 @@ public class HopperBlockEntity extends RandomizableContainerBlockEntity implemen
+@@ -959,4 +1021,731 @@ public class HopperBlockEntity extends RandomizableContainerBlockEntity implemen
      protected AbstractContainerMenu createMenu(int id, Inventory player) {
          return new HopperMenu(id, player, this);
      }

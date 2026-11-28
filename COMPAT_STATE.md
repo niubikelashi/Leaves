@@ -82,12 +82,49 @@ diff --git a/net/minecraft/network/PacketProcessor.java b/net/minecraft/network/
 
 `0038` 的 `ShulkerBoxBlock` hunk 在 1.21.9 已落地：`net/minecraft/world/level/block/ShulkerBoxBlock.java:205-206` 含 `throw new org.leavesmc.leaves.util.UpdateSuppressionException(pos, this)`，且 hunk 已按 1.21.9 签名 `getAnalogOutputSignal(BlockState, Level, BlockPos, Direction)` 重锚。第 31 轮笔记把它记成 deferred 是记录错误，本轮更正。
 
+## 第 34 轮：回补唯一真实语义债 `0078-Wool-Hopper-Counter`
+
+审计（`E:\mc\leaves-work\audit-1219-debt.md`，只读 subagent 产物）按新口径逐条核查 142 个 mc 补丁、17 个 ps、9 个 api：mc 142 → LANDED 93 / LANDED-BUILD 48 / MISSING 1 / PARTIAL 0，ps 17 全 LANDED，api 9 全 LANDED。唯一 MISSING 是 `0078-Wool-Hopper-Counter`：重放树里 `HopperBlockEntity.java` 没有 `woolHopperCounter` 方法、没有 `HopperCounter.isEnabled()` / `WoolUtils.getWoolColorAtPosition` 调用链（库类本体已在 jar，调用方缺失）。
+
+### 根因：`0079` 里混进了一段反向删除补丁
+
+嵌套 mc 仓库 `git log -S woolHopperCounter` 给出两个 commit：`f06330c Wool Hopper Counter`（+50）与 `ef1c34b Spider jockeys drop gapples`（−50）。也就是说 0079 的补丁文件除了 Skeleton/Spider 两段（权威基线 `Leaves-base-1218` 同名补丁 2738 字节、上游 `Leaves-1.21.11` 同名补丁都只有这两段），还多出一段把 0078 刚加进去的 50 行 hopper counter 代码删掉的 hunk（`@@ -206,6 +206,28` 的镜像：`@@ -206,28 +206,6` 等，共 4 hunk / 50 删除行）。这类「反向删除段」不会让构建失败，只会静默抹掉前一个补丁的语义，只能靠与权威基线/上游补丁的段头比对发现。
+
+处置：把 `0079-Spider-jockeys-drop-gapples.patch` 截断到前 48 行（2497 字节，只剩 `@@ -129,4 +129,16` 与 `@@ -139,6 +139,18` 两段，与基线段头一致），原始 7264 字节文件备份在 `E:\mc\leaves-work\patch-backup-round34\`。删除段后重放干净：0078 的 hopper counter 语义留在树里。
+
+### 连带修复：`0139-Lithium-Sleeping-Block-Entity` 的 HopperBlockEntity 段
+
+0139 是在「0078 已被 0079 删掉」的状态上生成的：它的 hunk `@@ -450,7 +482,15 @@` 要求 `private static boolean ejectItems(...)` 之后**紧邻** `Container attachedContainer = getAttachedContainer(...)`。保留 0078 后，该方法与这行之间插入了 hopper counter 块，相邻上下文不再连续，`git am` 报 `error: sha1 information is lacking or useless (<file>)` + `Patch failed at 0139 Lithium Sleeping Block Entity` + `error: could not build fake ancestor`（报错文件名是补丁内第一个文件 `net/minecraft/core/NonNullList.java`，不是真正失败的段；只有 0139 触碰该文件，且其 old-side 与 base blob 一致，已排除）。
+
+重生成方法（`E:\mc\leaves-work\tools\reanchor_0139.py`，同 `backfill_1219.py` 的姿势，记错本 E066）：
+
+- OLD = 在 paper base（`fc896da leaves File Patches`）上开临时 worktree，按编号顺序 `git am` 0001..0138（含已修好的 0079）后的真实 blob，用 `git show HEAD:<path>` 读取（不能读磁盘文件：全局 `core.autocrlf=true` 会让 checkout 变 CRLF，diff 会退化成整文件重写，记错本 E072）；
+- NEW = 最终 blob（`git show 76fac2a:<path>`，Lithium 版）在四个锚点插回 0078 的 hopper counter 代码（`tryMoveItems` 的 unlimitedSpeed 循环、cooldown 重置前的判定、`ejectItems` 开头的吞并判定、`getSlots` 之前的 `woolHopperCounter` 方法、`addItem` 首行的 `item.isRemoved()` 守卫），锚点均要求唯一命中；
+- `git diff --no-index` 在 TMP 内用相对短文件名生成段（记错本 E066），丢 `index` 行、重写三行头，逐 hunk 校验声明计数与两侧内容；
+- 替换 0139 补丁里的 HopperBlockEntity 段（45312 → 45236 字节，补丁总 128995 字节），原文件备份在 `E:\mc\leaves-work\patch-backup-round34\0139-Lithium-Sleeping-Block-Entity.patch`。
+
+### 本轮证据
+
+- `resetPatchTaskStatus` → `1.21.9-round34-reset2.log`：`BUILD SUCCESSFUL`。
+- `applyMinecraftPatches` → `1.21.9-round34-apply-mc2.log`：`BUILD SUCCESSFUL in 55s`，`applyMinecraftFilePatches` / `applyMinecraftFeaturePatches` 全过，无 defer（修复前同一任务 rc=1，见 `1.21.9-round34-apply-mc.log` 行 185-188）。
+- `applyPaperServerPatches` / `applyPaperApiPatches` → `1.21.9-round34-apply-ps.log` / `1.21.9-round34-apply-api.log`：`BUILD SUCCESSFUL`。
+- `tools/verify_trees.py 1.21.9` → `1.21.9-round34-trees.txt`：`ALL_MATCH=True`；mc tree 由 `67e48845…` 变为 `f5db5e35fda18da08e27ececce37664aded2ca0f`（HEAD `1d0613f Port landed Minecraft sources to the 1.21.9 API`，commits=181），这是回补语义带来的**有意变更**，已同步到 `tools/expected_trees.json`；ps `099790fd…`、api `e28d52aa…` 不变。
+- 语义核查（工作树级，mc 层可直接查符号）：`HopperBlockEntity.java` 里 `woolHopperCounter` 4 处、`HopperCounter.isEnabled` 4 处、`WoolUtils.getWoolColorAtPosition` 2 处、`LeavesConfig.modify.hopperCounter.unlimitedSpeed` 3 处，且与 Lithium 的 `SleepingBlockEntity` 实现共存。
+- jar 级核查（ps/api 层用 jar 证据口径）：server jar 含 `net/minecraft/world/level/block/entity/HopperBlockEntity.class`(53803)、`org/leavesmc/leaves/util/HopperCounter.class`(24003)、`org/leavesmc/leaves/util/WoolUtils.class`(2562)，常量池里 `woolHopperCounter` / `getWoolColorAtPosition` / `unlimitedSpeed` 均有命中。
+- 构建：`:leaves-api:jar`、`:leaves-server:jar`、`:leaves-server:createMojmapBundlerJar`、`:leaves-server:createMojmapLeavesclipJar` 全部 `BUILD SUCCESSFUL`（`1.21.9-round34-apijar.log`、`1.21.9-round34-srvjar.log`、`1.21.9-round34-bundler.log`、`1.21.9-round34-leavesclip.log`）。
+
+### 审计结论修正
+
+- AsyncKeepaliveManager、CraftPlayer Pose API：两版都没有对应物，属历史候选误列，不是债。
+- `LootTableMineableCollector` 属 Jade 库类；REI `MapCloningRecipe` / `TippedArrowRecipe` 已编译进 jar；`LinearRegionFile` stub + `LeavesHooks`/`PlatformHooks` 服务文件接线在；Technical Survival Mode（`McTechnicalModeHelper`）与 Extra-Yggdrasil LANDED；0008 ping、0013/0014、bot/lithium/replay/photographer/ReturnPortalManager/vanillaHopper/0094 coral 全 LANDED；0142 的 `delStill=3` 是启发式噪声。
+- 次要构建残留：server jar 内有孤儿 `co/aikar/timings/Timings.class`（0 引用方），低优先，不影响语义。
+
 ## 尚未逐项核查的候选语义债（待后续轮次评估，未静默丢弃）
 
-下列条目来自跨版本搬运清单，在 1.21.9 上还没有逐条落点核查记录；下一轮按同样口径（先确认目标版本是否已有等价实现，记错本 E063）评估：
+下列条目来自跨版本搬运清单；第 34 轮审计已用「补丁文本 + jar 条目 + 常量池字节串」口径把它们判为 LANDED，但仍未做工作树级复核（重放树在 build 后已被丢弃），保留为待复核项：
 
-- api `0001-Delete-Timings`（待用 jar 条目 + javap 证据核查，重放树在 build 后已被丢弃）
-- paper-server compat 0013 / 0014（同上，用补丁文本 + jar 证据）
+- api `0001-Delete-Timings`（审计判 LANDED；孤儿 `co/aikar/timings/Timings.class` 仍在 server jar 内，0 引用方，属构建残留）
+- paper-server compat 0013 / 0014（审计判 LANDED，用补丁文本 + jar 证据）
 - 库类：bot / lithium / replay / photographer / HopperCounter / WoolUtils / ReturnPortalManager / AsyncKeepaliveManager / command-bot
 - REI `MapCloningRecipe` / `TippedArrowRecipe`、`LinearRegionFile` stub、Technical Survival Mode authlib
 - `FertilizableCoral`、`LootTableMineableCollector`、`vanillaHopper`、CraftPlayer Pose API
