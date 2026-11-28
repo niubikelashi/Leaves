@@ -25,6 +25,8 @@
 4. `tools/verify_trees.py 1.21.9 <log>`（三个嵌套仓库 tree 对比 `tools/expected_trees.json`）
 5. `:leaves-api:jar :leaves-server:jar :leaves-server:createMojmapBundlerJar :leaves-server:createMojmapLeavesclipJar`（1.21.x 用 mojmap 任务名，由生成 build 补丁探测，不靠版本号猜）
 
+第 4 步必须在第 5 步**之前**跑：jar/bundler/leavesclip 任务结束后 paperweight 会丢弃 `leaves-server/src/spigot` 与 `leaves-api/src/main` 的生成工作树（实测第 33 轮产物跑完后 spigot 目录已不存在、api/src/main 只剩外层仓库跟踪的 52 个 Leaves 专属文件，只有 `leaves-server/src/minecraft/java` 保留带工作树的嵌套 repo）。因此 paper-server 与 paper-api 两层的语义核查不能靠「重放树源码 grep」，要用补丁文本 + jar 条目 + `javap` 作证据；只有 mc 层可以直接在工作树里查符号。
+
 嵌套仓库期望 tree（第 32 轮回补后）：
 
 - `leaves-server/src/minecraft/java` = `67e48845fe53816f958a0eda90c7c5e7f4ad9711`（第 31 轮为 `0934e3518b3f63a7e03a9d1a5d7b21c309828fac`，回补语义后变化是有意变更）
@@ -84,12 +86,14 @@ diff --git a/net/minecraft/network/PacketProcessor.java b/net/minecraft/network/
 
 下列条目来自跨版本搬运清单，在 1.21.9 上还没有逐条落点核查记录；下一轮按同样口径（先确认目标版本是否已有等价实现，记错本 E063）评估：
 
-- api `0001-Delete-Timings`、mc `0008-Dont-respond-ping-before-start-fully`
-- paper-server compat 0013 / 0014
+- api `0001-Delete-Timings`（待用 jar 条目 + javap 证据核查，重放树在 build 后已被丢弃）
+- paper-server compat 0013 / 0014（同上，用补丁文本 + jar 证据）
 - 库类：bot / lithium / replay / photographer / HopperCounter / WoolUtils / ReturnPortalManager / AsyncKeepaliveManager / command-bot
 - REI `MapCloningRecipe` / `TippedArrowRecipe`、`LinearRegionFile` stub、Technical Survival Mode authlib
 - `FertilizableCoral`、`LootTableMineableCollector`、`vanillaHopper`、CraftPlayer Pose API
 - 1.21.8-only 的 paper-server 语义（Build changes、Delete Timings、Replay Mod API、SculkCatalyst exp skip）被 26.2 变体替换的情况，需在独立 deferred 目录记录，不能算作 1.21.9 已适配
+
+已核查落地（不是债）：mc `0008-Dont-respond-ping-before-start-fully` → `net/minecraft/server/network/ServerStatusPacketListenerImpl.java:40-45` 含 `// Leaves start - dont respond it before start full` 块。
 
 ## 可复现与发布口径
 
