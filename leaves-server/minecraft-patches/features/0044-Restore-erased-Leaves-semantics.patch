@@ -1,0 +1,159 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves <compat@leavesmc.org>
+Date: Sun, 29 Nov 2026 08:00:00 +0800
+Subject: [PATCH] Restore Leaves semantics erased by reverse-delete hunks
+
+diff --git a/net/minecraft/server/PlayerAdvancements.java b/net/minecraft/server/PlayerAdvancements.java
+--- a/net/minecraft/server/PlayerAdvancements.java
++++ b/net/minecraft/server/PlayerAdvancements.java
+@@ -167,6 +167,11 @@ public class PlayerAdvancements {
+     }
+ 
+     public boolean award(final AdvancementHolder holder, final String criterion) {
++        // Leaves start - spectator don't get advancement
++        if (org.leavesmc.leaves.LeavesConfig.modify.spectatorDontGetAdvancement && this.player.gameMode.getGameModeForPlayer() == net.minecraft.world.level.GameType.SPECTATOR) {
++            return false;
++        }
++        // Leaves end - spectator don't get advancement
+         boolean result = false;
+         AdvancementProgress progress = this.getOrStartProgress(holder);
+         boolean wasDone = progress.isDone();
+diff --git a/net/minecraft/server/level/ServerPlayer.java b/net/minecraft/server/level/ServerPlayer.java
+--- a/net/minecraft/server/level/ServerPlayer.java
++++ b/net/minecraft/server/level/ServerPlayer.java
+@@ -247,6 +247,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+     private int lastRecordedExperience = Integer.MIN_VALUE;
+     private float lastSentHealth = -1.0E8F;
+     private int lastSentFood = -99999999;
++    protected int spawnInvulnerableTime = 60; // Leaves - spawn invulnerable time
+     private boolean lastFoodSaturationZero = true;
+     public int lastSentExp = -99999999;
+     private ChatVisiblity chatVisibility = ChatVisiblity.FULL;
+@@ -730,6 +731,9 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+         }
+         // CraftBukkit end
+         this.connection.tickClientLoadTimeout();
++        // Leaves start - spawn invulnerable time
++        if (this.spawnInvulnerableTime > 0) --this.spawnInvulnerableTime;
++        // Leaves end - spawn invulnerable time
+         this.gameMode.tick();
+         this.wardenSpawnTracker.tick();
+         if (this.damageCooldownTime > 0) {
+@@ -1305,6 +1309,13 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+             return false;
+         }
+ 
++        // Leaves start - spawn invulnerable time
++        if (org.leavesmc.leaves.LeavesConfig.modify.oldMC.spawnInvulnerableTime) {
++            if (this.spawnInvulnerableTime > 0 && !source.is(net.minecraft.tags.DamageTypeTags.BYPASSES_INVULNERABILITY)) {
++                return false;
++            }
++        }
++        // Leaves end - spawn invulnerable time
+         Entity entity = source.getEntity();
+         if (!( // Paper - split the if statement. If below statement is false, hurtServer would not have been evaluated. Return false.
+             !(entity instanceof Player player && !this.canHarmPlayer(player))
+diff --git a/net/minecraft/world/entity/Entity.java b/net/minecraft/world/entity/Entity.java
+--- a/net/minecraft/world/entity/Entity.java
++++ b/net/minecraft/world/entity/Entity.java
+@@ -284,6 +284,7 @@ public abstract class Entity
+     public float yRotO;
+     public float xRotO;
+     private AABB bb = INITIAL_AABB;
++    private boolean boundingBoxChanged = false; // Leaves - skip entity move if movement is zero
+     public boolean onGround;
+     public boolean horizontalCollision;
+     public boolean verticalCollision;
+@@ -1159,6 +1160,13 @@ public abstract class Entity
+     // Paper end - detailed watchdog information
+ 
+     public void move(final MoverType moverType, Vec3 delta) {
++        // Leaves start - skip entity move if movement is zero
++        if (org.leavesmc.leaves.LeavesConfig.performance.skipEntityMoveIfMovementIsZero) {
++            if (!this.boundingBoxChanged && delta.equals(Vec3.ZERO)) {
++                return;
++            }
++        }
++        // Leaves end - skip entity move if movement is zero
+         if (SharedConstants.IS_RUNNING_IN_IDE && !moverType.isServerAndClientSimulated() && !this.canSimulateMovement()) {
+             throw (IllegalStateException)Util.pauseInIde(
+                 new IllegalStateException("Attempted to move entity on a logical side not permitted to simulate movement")
+@@ -4449,6 +4457,7 @@ public abstract class Entity
+     }
+ 
+     public boolean canTeleport(final Level from, final Level to) {
++        if (!org.leavesmc.leaves.LeavesConfig.modify.oldMC.allowEntityPortalWithPassenger && (this.isPassenger() || this.isVehicle())) return false; // Leaves - allowEntityPortalWithPassenger
+         if (!this.isAlive() || !this.valid) return false; // Paper - Fix item duplication and teleport issues
+         if (from.dimension() == Level.END && to.dimension() == Level.OVERWORLD) {
+             for (Entity passenger : this.getPassengers()) {
+@@ -4725,6 +4734,7 @@ public abstract class Entity
+     }
+ 
+     public final void setBoundingBox(final AABB bb) {
++        if (!this.bb.equals(bb)) this.boundingBoxChanged = true; // Leaves - skip entity move if movement is zero
+         // CraftBukkit start - block invalid bounding boxes
+         double minX = bb.minX,
+                 minY = bb.minY,
+diff --git a/net/minecraft/world/entity/monster/Phantom.java b/net/minecraft/world/entity/monster/Phantom.java
+--- a/net/minecraft/world/entity/monster/Phantom.java
++++ b/net/minecraft/world/entity/monster/Phantom.java
+@@ -221,6 +221,20 @@ public class Phantom extends Mob implements Enemy {
+         return targetConditions.test(level, this, target);
+     }
+ 
++    // Leaves start - renewable elytra
++    @Override
++    protected void dropFromLootTable(final ServerLevel level, final DamageSource source, final boolean playerKilled) {
++        super.dropFromLootTable(level, source, playerKilled);
++        if (org.leavesmc.leaves.LeavesConfig.modify.renewableElytra > 0.0D
++            && source.getEntity() instanceof net.minecraft.world.entity.monster.Shulker
++            && this.random.nextDouble() < org.leavesmc.leaves.LeavesConfig.modify.renewableElytra) {
++            net.minecraft.world.item.ItemStack elytra = new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.ELYTRA);
++            elytra.setDamageValue(431);
++            this.spawnAtLocation(level, elytra);
++        }
++    }
++    // Leaves end - renewable elytra
++
+     private enum AttackPhase {
+         CIRCLE,
+         SWOOP;
+diff --git a/net/minecraft/world/item/ItemUtils.java b/net/minecraft/world/item/ItemUtils.java
+--- a/net/minecraft/world/item/ItemUtils.java
++++ b/net/minecraft/world/item/ItemUtils.java
+@@ -43,6 +43,19 @@ public class ItemUtils {
+     }
+ 
+     public static void onContainerDestroyed(final ItemEntity container, final Stream<ItemStack> contents) {
++        // Leaves start - fix stacked container destroyed drop
++        if (org.leavesmc.leaves.LeavesConfig.fix.stackedContainerDestroyedDrop) {
++            java.util.List<ItemStack> stacks = contents.toList();
++            for (int i = 0; i < container.getItem().getCount(); i++) {
++                dropContents(container, stacks);
++            }
++        } else {
++            dropContents(container, contents.toList());
++        }
++        // Leaves end - fix stacked container destroyed drop
++    }
++
++    private static void dropContents(final ItemEntity container, final java.util.List<ItemStack> contents) {
+         Level level = container.level();
+         if (!level.isClientSide()) {
+             // Paper start - call EntityDropItemEvent
+diff --git a/net/minecraft/world/level/ServerExplosion.java b/net/minecraft/world/level/ServerExplosion.java
+--- a/net/minecraft/world/level/ServerExplosion.java
++++ b/net/minecraft/world/level/ServerExplosion.java
+@@ -708,6 +708,11 @@ public class ServerExplosion implements Explosion {
+     public boolean shouldAffectBlocklikeEntities() {
+         boolean mobGriefingEnabled = this.level.getGameRules().get(GameRules.MOB_GRIEFING);
+         boolean isNotWindCharge = this.source == null || !this.source.is(EntityTypes.BREEZE_WIND_CHARGE) && !this.source.is(EntityTypes.WIND_CHARGE);
++        // Leaves start - Old MC TNT wet explosion no item damage
++        if (org.leavesmc.leaves.LeavesConfig.modify.oldMC.tntWetExplosionNoItemDamage) {
++            isNotWindCharge = isNotWindCharge && (this.source == null || !this.source.isInWater());
++        }
++        // Leaves end - Old MC TNT wet explosion no item damage
+         return mobGriefingEnabled ? isNotWindCharge : this.blockInteraction.shouldAffectBlocklikeEntities() && isNotWindCharge;
+     }
+ 
+

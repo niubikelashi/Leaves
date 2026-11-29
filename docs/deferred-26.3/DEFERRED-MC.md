@@ -113,3 +113,18 @@
 | `0139-Lithium-Sleeping-Block-Entity.patch` | Lithium Sleeping Block Entity |
 | `0140-Bring-back-LivingEntity-effect-CME.patch` | Bring back LivingEntity effect CME |
 | `0141-Remove-paper-stuck-poi-check-delay.patch` | Remove paper stuck poi check delay |
+
+## 无法在 26.3 落地的语义段（反向删除回补时的遗留债）
+
+round36 用 `0044-Restore-erased-Leaves-semantics.patch` 回补了被 `0035-Force-minecraft-command.patch`
+反向删除段抹掉的 Leaves 语义（旁观者不获得成就、`spawnInvulnerableTime`、零位移跳过 `move`、
+`allowEntityPortalWithPassenger`、`tntWetExplosionNoItemDamage`、`renewableElytra`、
+`stackedContainerDestroyedDrop`）。唯一没有回补的是铲削雪层：
+
+| 语义 | 为何无法落地 |
+| --- | --- |
+| `LeavesConfig.modify.shaveSnowLayers`（本层 `0009-Shave-snow-layers.patch` 的雪层段） | 26.3 上游已移除 `net/minecraft/world/item/ShovelItem`，铲子行为改为数据驱动的 `net/minecraft/world/item/component/BlockTransformers`（注册表 `minecraft:block_transformer` 的 `shovel` 条目只映射 `TURNS_INTO_DIRT_PATH` → `DIRT_PATH`）。全树 grep 确认没有任何「铲子对 `Blocks.SNOW` / `SnowLayerBlock.LAYERS` 的交互」路径可作锚点（`SnowLayerBlock` 只在方块包、loot 生成与 `ServerLevel` 积雪逻辑里出现）。因此这不是反向删除，而是上游删掉了承载它的类；按旧 MC 行为重新实现需要新增一个 item-component 钩子，属于功能重设计而非补丁搬运，故记为 deferred 语义债，保留 config key 与字段但不接入使用点。 |
+
+同理，`0136-Old-ender-dragon-part-can-use-end-portal`（龙翼部件可用末地门）仍保持 deferred：它依赖的
+`bukkitEntity` 可见性改写不在 26.3 补丁层里，因此 `Entity.canTeleport` 只回补了
+`oldMC.allowEntityPortalWithPassenger` 的乘客/载货判定部分。
