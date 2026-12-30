@@ -23,9 +23,9 @@ diff --git a/src/main/java/org/bukkit/Bukkit.java b/src/main/java/org/bukkit/Buk
 diff --git a/src/main/java/org/bukkit/Server.java b/src/main/java/org/bukkit/Server.java
 --- a/src/main/java/org/bukkit/Server.java
 +++ b/src/main/java/org/bukkit/Server.java
-@@ -2851,6 +2851,10 @@ public interface Server extends PluginMessageRecipient, net.kyori.adventure.audi
-     void allowPausing(@NotNull org.bukkit.plugin.Plugin plugin, boolean value);
-     // Paper end - API to check if the server is sleeping
+@@ -2810,6 +2810,10 @@ public interface Server extends PluginMessageRecipient, net.kyori.adventure.audi
+      */
+     @Nullable String getContact();
  
 +    // Leaves start - Feature API
 +    org.leavesmc.leaves.plugin.FeatureManager getFeatureManager();
