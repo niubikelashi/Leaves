@@ -7,7 +7,7 @@ Subject: [PATCH] [PATCH] round51: paper-server 26.3 re-anchor（particle realPla
 diff --git a/src/main/java/org/bukkit/craftbukkit/CraftWorld.java b/src/main/java/org/bukkit/craftbukkit/CraftWorld.java
 --- a/src/main/java/org/bukkit/craftbukkit/CraftWorld.java
 +++ b/src/main/java/org/bukkit/craftbukkit/CraftWorld.java
-@@ -1808,7 +1808,7 @@ public class CraftWorld extends CraftRegionAccessor implements World {
+@@ -1794,7 +1794,7 @@ public class CraftWorld extends CraftRegionAccessor implements World {
              Preconditions.checkArgument(particle.getDataType().isInstance(data), "data (%s) should be %s", data.getClass(), particle.getDataType());
          }
          this.getHandle().sendParticlesSource(
@@ -19,7 +19,7 @@ diff --git a/src/main/java/org/bukkit/craftbukkit/CraftWorld.java b/src/main/jav
 diff --git a/src/main/java/org/bukkit/craftbukkit/entity/CraftPlayer.java b/src/main/java/org/bukkit/craftbukkit/entity/CraftPlayer.java
 --- a/src/main/java/org/bukkit/craftbukkit/entity/CraftPlayer.java
 +++ b/src/main/java/org/bukkit/craftbukkit/entity/CraftPlayer.java
-@@ -3405,4 +3405,16 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
+@@ -3400,4 +3400,16 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
      public PlayerPostEffects postEffects() {
          return new PaperPlayerPostEffects(this.getHandle());
      }
@@ -36,4 +36,3 @@ diff --git a/src/main/java/org/bukkit/craftbukkit/entity/CraftPlayer.java b/src/
 +    }
 +    // Leaves end - Bytebuf API
  }
-
