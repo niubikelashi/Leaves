@@ -34,7 +34,7 @@ public class LeavesMinecraftSessionService extends PaperMinecraftSessionService 
 
     protected LeavesMinecraftSessionService(ServicesKeySet keySet, Proxy proxy, PaperServicesDiscoveryService discoveryService) {
         super(keySet, proxy, discoveryService); // Leaves - 26.3 compat: the ctor takes the discovery service, not Environment
-        this.leavesClient = new MinecraftClient("Leaves/ExtraYggdrasil", proxy);
+        this.leavesClient = new MinecraftClient("Leaves/ExtraYggdrasil", proxy, discoveryService.getClientVersion());
     }
 
     // Leaves - 26.3 compat: authlib 10 no longer exposes the session service's HTTP client, so Leaves keeps its own
