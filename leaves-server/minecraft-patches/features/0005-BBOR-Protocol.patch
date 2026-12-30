@@ -4,36 +4,11 @@ Date: Mon, 1 Jan 2024 00:00:00 +0000
 Subject: [PATCH] BBOR Protocol
 
 
-diff --git a/net/minecraft/commands/Commands.java b/net/minecraft/commands/Commands.java
---- a/net/minecraft/commands/Commands.java
-+++ b/net/minecraft/commands/Commands.java
-@@ -197,21 +197,7 @@ public class Commands {
-     };
-     private final CommandDispatcher<CommandSourceStack> dispatcher = new CommandDispatcher<>();
- 
--    // Leaves start - force minecraft command
--    private final CommandDispatcher<CommandSourceStack> dispatcher = new CommandDispatcher<>() {
--
--        @Override
--        public com.mojang.brigadier.tree.LiteralCommandNode<CommandSourceStack> register(com.mojang.brigadier.builder.LiteralArgumentBuilder<net.minecraft.commands.CommandSourceStack> command) {
--            try {
--                if (org.leavesmc.leaves.LeavesConfig.mics.forceMinecraftCommand && getRoot().getChild("minecraft:" + command.getLiteral()) != null) {
--                    return command.build();
--                }
--            } catch (Exception ignored) {
--            }
--            return super.register(command);
--        }
--    };
--    // Leaves end - force minecraft command
-+    public Commands(final Commands.CommandSelection commandSelection, final CommandBuildContext context) {
-     // Paper start - Brigadier API - modern minecraft overloads that do not use redirects but are copies instead
-         this(commandSelection, context, false);
-     }
 diff --git a/net/minecraft/server/PlayerAdvancements.java b/net/minecraft/server/PlayerAdvancements.java
+index 7084c66f42bcd584b909e58d92981f87239c5afc..50d7dfbc7865a4a55ef1b2bad58e33189f92b0c1 100644
 --- a/net/minecraft/server/PlayerAdvancements.java
 +++ b/net/minecraft/server/PlayerAdvancements.java
-@@ -174,11 +174,6 @@ public class PlayerAdvancements {
+@@ -173,11 +173,6 @@ public class PlayerAdvancements {
              // Paper start - Add PlayerAdvancementCriterionGrantEvent
              if (!new com.destroystokyo.paper.event.player.PlayerAdvancementCriterionGrantEvent(this.player.getBukkitEntity(), holder.toBukkit(), criterion).callEvent()) {
                  progress.revokeProgress(criterion);
@@ -46,9 +21,10 @@ diff --git a/net/minecraft/server/PlayerAdvancements.java b/net/minecraft/server
              }
              // Paper end - Add PlayerAdvancementCriterionGrantEvent
 diff --git a/net/minecraft/server/level/ServerEntity.java b/net/minecraft/server/level/ServerEntity.java
+index d77adbef8031179196c9a09a4d2a6d91077e1616..204fc632f0759864564a3c8515f9a92333c6d005 100644
 --- a/net/minecraft/server/level/ServerEntity.java
 +++ b/net/minecraft/server/level/ServerEntity.java
-@@ -395,7 +395,7 @@ public class ServerEntity {
+@@ -468,7 +468,7 @@ public class ServerEntity {
              }
              ((LivingEntity) this.entity).detectEquipmentUpdates(); // CraftBukkit - SPIGOT-3789: sync again immediately after sending
          }
@@ -58,6 +34,7 @@ diff --git a/net/minecraft/server/level/ServerEntity.java b/net/minecraft/server
              broadcast.accept(new ClientboundSetPassengersPacket(this.entity));
          }
 diff --git a/net/minecraft/world/entity/NeutralMob.java b/net/minecraft/world/entity/NeutralMob.java
+index db8c2d6e2498e9b182810f288555e13c6258fb45..3425ac4f186f144527e612bc895457ba4cd3ff93 100644
 --- a/net/minecraft/world/entity/NeutralMob.java
 +++ b/net/minecraft/world/entity/NeutralMob.java
 @@ -90,21 +90,6 @@ public interface NeutralMob {
@@ -83,6 +60,7 @@ diff --git a/net/minecraft/world/entity/NeutralMob.java b/net/minecraft/world/en
  
      private static boolean isValidPlayerTarget(final LivingEntity target) {
 diff --git a/net/minecraft/world/entity/ai/gossip/GossipType.java b/net/minecraft/world/entity/ai/gossip/GossipType.java
+index e8e7991c72a65532e4f7d92594fdca04825b4c1e..f5e02819debed6be1f43d379a6e7bd17bc6d71a6 100644
 --- a/net/minecraft/world/entity/ai/gossip/GossipType.java
 +++ b/net/minecraft/world/entity/ai/gossip/GossipType.java
 @@ -16,9 +16,9 @@ public enum GossipType implements StringRepresentable {
@@ -98,9 +76,10 @@ diff --git a/net/minecraft/world/entity/ai/gossip/GossipType.java b/net/minecraf
      GossipType(final String id, final int weight, final int max, final int decayPerDay, final int decayPerTransfer) {
          this.id = id;
 diff --git a/net/minecraft/world/entity/monster/skeleton/Skeleton.java b/net/minecraft/world/entity/monster/skeleton/Skeleton.java
+index f1a14bdf0ed91f186fcc30012b57ff5e8771c1e8..62645788b749d199c2883a907708ea8203a55351 100644
 --- a/net/minecraft/world/entity/monster/skeleton/Skeleton.java
 +++ b/net/minecraft/world/entity/monster/skeleton/Skeleton.java
-@@ -83,25 +83,3 @@ public class Skeleton extends AbstractSkeleton {
+@@ -92,25 +92,3 @@ public class Skeleton extends AbstractSkeleton {
          return SoundEvents.SKELETON_STEP;
      }
  }
@@ -127,9 +106,10 @@ diff --git a/net/minecraft/world/entity/monster/skeleton/Skeleton.java b/net/min
 -    // Leaves end - spider jockeys drop gapples
 -}
 diff --git a/net/minecraft/world/entity/monster/spider/Spider.java b/net/minecraft/world/entity/monster/spider/Spider.java
+index b46002cc3fc4b8a33ad4f100db896f6eb42f1407..5cd113153dc6294503300d7b78761e38fec9594e 100644
 --- a/net/minecraft/world/entity/monster/spider/Spider.java
 +++ b/net/minecraft/world/entity/monster/spider/Spider.java
-@@ -143,18 +143,6 @@ public class Spider extends Monster {
+@@ -138,18 +138,6 @@ public class Spider extends Monster {
      }
  
      @Override
@@ -149,9 +129,10 @@ diff --git a/net/minecraft/world/entity/monster/spider/Spider.java b/net/minecra
          final ServerLevelAccessor level, final DifficultyInstance difficulty, final EntitySpawnReason spawnReason, @Nullable SpawnGroupData groupData
      ) {
 diff --git a/net/minecraft/world/entity/player/Player.java b/net/minecraft/world/entity/player/Player.java
+index f3e00d7dd0628113683374f356dd25e26ab93c9e..77cd6e5267dd6dbb355051f0368237c70868583e 100644
 --- a/net/minecraft/world/entity/player/Player.java
 +++ b/net/minecraft/world/entity/player/Player.java
-@@ -2073,10 +2073,8 @@ public abstract class Player extends Avatar implements ContainerUser {
+@@ -2152,10 +2152,8 @@ public abstract class Player extends Avatar implements ContainerUser {
  
          if (anyEventCancelled.booleanValue() && !this.abilities.instabuild && this instanceof final ServerPlayer player) this.resyncUsingItem(player); // Paper - resync if no item matched the Predicate
          return this.hasInfiniteMaterials() ? new ItemStack(Items.ARROW) : ItemStack.EMPTY;
@@ -165,6 +146,7 @@ diff --git a/net/minecraft/world/entity/player/Player.java b/net/minecraft/world
      public Vec3 getRopeHoldPosition(final float partialTickTime) {
          double xOff = 0.22 * (this.getMainArm() == HumanoidArm.RIGHT ? -1.0 : 1.0);
 diff --git a/net/minecraft/world/item/crafting/SmithingTransformRecipe.java b/net/minecraft/world/item/crafting/SmithingTransformRecipe.java
+index 044caa5dd7f6c38b3f6fb3af0119729290474d4c..0acc02955ae7229deb59bff210cc0a1314fd55fa 100644
 --- a/net/minecraft/world/item/crafting/SmithingTransformRecipe.java
 +++ b/net/minecraft/world/item/crafting/SmithingTransformRecipe.java
 @@ -115,12 +115,6 @@ public class SmithingTransformRecipe extends SimpleSmithingRecipe {
@@ -181,6 +163,7 @@ diff --git a/net/minecraft/world/item/crafting/SmithingTransformRecipe.java b/ne
      @Override
      public org.bukkit.inventory.Recipe toBukkitRecipe(org.bukkit.NamespacedKey id) {
 diff --git a/net/minecraft/world/item/crafting/SmithingTrimRecipe.java b/net/minecraft/world/item/crafting/SmithingTrimRecipe.java
+index b4435e94fba60b6a67ca9780bad60adef20f1e17..93347bd9fbab41888c5d63eb40e7928e74a1f9af 100644
 --- a/net/minecraft/world/item/crafting/SmithingTrimRecipe.java
 +++ b/net/minecraft/world/item/crafting/SmithingTrimRecipe.java
 @@ -110,12 +110,6 @@ public class SmithingTrimRecipe extends SimpleSmithingRecipe {
@@ -197,6 +180,7 @@ diff --git a/net/minecraft/world/item/crafting/SmithingTrimRecipe.java b/net/min
          return SERIALIZER;
      }
 diff --git a/net/minecraft/world/level/block/BambooStalkBlock.java b/net/minecraft/world/level/block/BambooStalkBlock.java
+index 7c3e1a0204c9fcbd47ee320393e1cdeaacc4b954..da92949775e6f595e640efa29097829eef61f940 100644
 --- a/net/minecraft/world/level/block/BambooStalkBlock.java
 +++ b/net/minecraft/world/level/block/BambooStalkBlock.java
 @@ -102,10 +102,6 @@ public class BambooStalkBlock extends Block implements BonemealableBlock {
@@ -211,6 +195,7 @@ diff --git a/net/minecraft/world/level/block/BambooStalkBlock.java b/net/minecra
  
      @Override
 diff --git a/net/minecraft/world/level/block/CactusBlock.java b/net/minecraft/world/level/block/CactusBlock.java
+index 4109b83635ea40b7ef2ea75c76092487c7155e89..687f7bca0a546bb4dc7942194a76088a07e36770 100644
 --- a/net/minecraft/world/level/block/CactusBlock.java
 +++ b/net/minecraft/world/level/block/CactusBlock.java
 @@ -41,10 +41,6 @@ public class CactusBlock extends Block {
@@ -225,6 +210,7 @@ diff --git a/net/minecraft/world/level/block/CactusBlock.java b/net/minecraft/wo
  
      @Override
 diff --git a/net/minecraft/world/level/block/ChorusFlowerBlock.java b/net/minecraft/world/level/block/ChorusFlowerBlock.java
+index bee053ae70ed6885126b879e823a6501b5d3f805..4b2f1868ebd07b97a4900ea55aa31226a2d2e263 100644
 --- a/net/minecraft/world/level/block/ChorusFlowerBlock.java
 +++ b/net/minecraft/world/level/block/ChorusFlowerBlock.java
 @@ -37,9 +37,6 @@ public class ChorusFlowerBlock extends Block {
@@ -238,6 +224,7 @@ diff --git a/net/minecraft/world/level/block/ChorusFlowerBlock.java b/net/minecr
  
      @Override
 diff --git a/net/minecraft/world/level/block/GrowingPlantHeadBlock.java b/net/minecraft/world/level/block/GrowingPlantHeadBlock.java
+index 45fb8d54df4e9b945eaeec48c4b33023dbac0986..56fea0bc68fcf215e15fdbd1b674b064e96d7eca 100644
 --- a/net/minecraft/world/level/block/GrowingPlantHeadBlock.java
 +++ b/net/minecraft/world/level/block/GrowingPlantHeadBlock.java
 @@ -156,15 +156,4 @@ public abstract class GrowingPlantHeadBlock extends GrowingPlantBlock implements
@@ -257,6 +244,7 @@ diff --git a/net/minecraft/world/level/block/GrowingPlantHeadBlock.java b/net/mi
 -    // Leaves end - zero tick plants
  }
 diff --git a/net/minecraft/world/level/block/SugarCaneBlock.java b/net/minecraft/world/level/block/SugarCaneBlock.java
+index 93e92dba03cefbf217eae1a73573da7f11cfe607..788cf3c709da2d01d84968cf52ebbd66e9e45165 100644
 --- a/net/minecraft/world/level/block/SugarCaneBlock.java
 +++ b/net/minecraft/world/level/block/SugarCaneBlock.java
 @@ -37,10 +37,6 @@ public class SugarCaneBlock extends Block {
@@ -271,9 +259,10 @@ diff --git a/net/minecraft/world/level/block/SugarCaneBlock.java b/net/minecraft
  
      @Override
 diff --git a/net/minecraft/world/level/block/TntBlock.java b/net/minecraft/world/level/block/TntBlock.java
+index 2b85cd20ac9088134dd235350ac75f5bded3a9e2..59f07abc9473ba66b8b40965960e3d5f6816350c 100644
 --- a/net/minecraft/world/level/block/TntBlock.java
 +++ b/net/minecraft/world/level/block/TntBlock.java
-@@ -45,7 +45,7 @@ public class TntBlock extends Block {
+@@ -47,7 +47,7 @@ public class TntBlock extends Block {
          if (!oldState.is(state.getBlock())) {
              if (level.hasNeighborSignal(pos) && prime(level, pos, () -> org.bukkit.craftbukkit.event.CraftEventFactory.callTNTPrimeEvent(level, pos, org.bukkit.event.block.TNTPrimeEvent.PrimeCause.REDSTONE, null, null))) { // CraftBukkit - TNTPrimeEvent
                  level.removeBlock(pos, false);
@@ -282,4 +271,3 @@ diff --git a/net/minecraft/world/level/block/TntBlock.java b/net/minecraft/world
          }
      }
  
-
