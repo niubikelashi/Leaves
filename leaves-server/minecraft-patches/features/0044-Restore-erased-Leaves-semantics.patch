@@ -4,9 +4,10 @@ Date: Sun, 29 Nov 2026 08:00:00 +0800
 Subject: [PATCH] Restore Leaves semantics erased by reverse-delete hunks
 
 diff --git a/net/minecraft/server/PlayerAdvancements.java b/net/minecraft/server/PlayerAdvancements.java
+index 50d7dfbc7865a4a55ef1b2bad58e33189f92b0c1..1220a4b21af5e87f574043dc82e6ce4a8009b78b 100644
 --- a/net/minecraft/server/PlayerAdvancements.java
 +++ b/net/minecraft/server/PlayerAdvancements.java
-@@ -167,6 +167,11 @@ public class PlayerAdvancements {
+@@ -166,6 +166,11 @@ public class PlayerAdvancements {
      }
  
      public boolean award(final AdvancementHolder holder, final String criterion) {
@@ -19,9 +20,10 @@ diff --git a/net/minecraft/server/PlayerAdvancements.java b/net/minecraft/server
          AdvancementProgress progress = this.getOrStartProgress(holder);
          boolean wasDone = progress.isDone();
 diff --git a/net/minecraft/server/level/ServerPlayer.java b/net/minecraft/server/level/ServerPlayer.java
+index d1a06fe57eadf65c9bcdd3ec129f5d6ffb2e71de..b87538d8381ee4e6e1d11e586e51494511bf18ab 100644
 --- a/net/minecraft/server/level/ServerPlayer.java
 +++ b/net/minecraft/server/level/ServerPlayer.java
-@@ -247,6 +247,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -251,6 +251,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
      private int lastRecordedExperience = Integer.MIN_VALUE;
      private float lastSentHealth = -1.0E8F;
      private int lastSentFood = -99999999;
@@ -29,7 +31,7 @@ diff --git a/net/minecraft/server/level/ServerPlayer.java b/net/minecraft/server
      private boolean lastFoodSaturationZero = true;
      public int lastSentExp = -99999999;
      private ChatVisiblity chatVisibility = ChatVisiblity.FULL;
-@@ -730,6 +731,9 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -790,6 +791,9 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
          }
          // CraftBukkit end
          this.connection.tickClientLoadTimeout();
@@ -39,7 +41,7 @@ diff --git a/net/minecraft/server/level/ServerPlayer.java b/net/minecraft/server
          this.gameMode.tick();
          this.wardenSpawnTracker.tick();
          if (this.damageCooldownTime > 0) {
-@@ -1305,6 +1309,13 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -1370,6 +1374,13 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
              return false;
          }
  
@@ -54,9 +56,10 @@ diff --git a/net/minecraft/server/level/ServerPlayer.java b/net/minecraft/server
          if (!( // Paper - split the if statement. If below statement is false, hurtServer would not have been evaluated. Return false.
              !(entity instanceof Player player && !this.canHarmPlayer(player))
 diff --git a/net/minecraft/world/entity/Entity.java b/net/minecraft/world/entity/Entity.java
+index c35e212508cc4a9bbac01ab450a3379948ad9882..77b13e00953dd9a29a3fe63d680f90dcfbfe1dac 100644
 --- a/net/minecraft/world/entity/Entity.java
 +++ b/net/minecraft/world/entity/Entity.java
-@@ -284,6 +284,7 @@ public abstract class Entity
+@@ -280,6 +280,7 @@ public abstract class Entity
      public float yRotO;
      public float xRotO;
      private AABB bb = INITIAL_AABB;
@@ -64,7 +67,7 @@ diff --git a/net/minecraft/world/entity/Entity.java b/net/minecraft/world/entity
      public boolean onGround;
      public boolean horizontalCollision;
      public boolean verticalCollision;
-@@ -1159,6 +1160,13 @@ public abstract class Entity
+@@ -1146,6 +1147,13 @@ public abstract class Entity
      // Paper end - detailed watchdog information
  
      public void move(final MoverType moverType, Vec3 delta) {
@@ -75,10 +78,10 @@ diff --git a/net/minecraft/world/entity/Entity.java b/net/minecraft/world/entity
 +            }
 +        }
 +        // Leaves end - skip entity move if movement is zero
-         if (SharedConstants.IS_RUNNING_IN_IDE && !moverType.isServerAndClientSimulated() && !this.canSimulateMovement()) {
-             throw (IllegalStateException)Util.pauseInIde(
+         if (DevUtil.IS_RUNNING_IN_IDE && !moverType.isServerAndClientSimulated() && !this.canSimulateMovement()) {
+             throw (IllegalStateException)DevUtil.pauseInIde(
                  new IllegalStateException("Attempted to move entity on a logical side not permitted to simulate movement")
-@@ -4449,6 +4457,7 @@ public abstract class Entity
+@@ -4466,6 +4474,7 @@ public abstract class Entity
      }
  
      public boolean canTeleport(final Level from, final Level to) {
@@ -86,7 +89,7 @@ diff --git a/net/minecraft/world/entity/Entity.java b/net/minecraft/world/entity
          if (!this.isAlive() || !this.valid) return false; // Paper - Fix item duplication and teleport issues
          if (from.dimension() == Level.END && to.dimension() == Level.OVERWORLD) {
              for (Entity passenger : this.getPassengers()) {
-@@ -4725,6 +4734,7 @@ public abstract class Entity
+@@ -4746,6 +4755,7 @@ public abstract class Entity
      }
  
      public final void setBoundingBox(final AABB bb) {
@@ -95,6 +98,7 @@ diff --git a/net/minecraft/world/entity/Entity.java b/net/minecraft/world/entity
          double minX = bb.minX,
                  minY = bb.minY,
 diff --git a/net/minecraft/world/entity/monster/Phantom.java b/net/minecraft/world/entity/monster/Phantom.java
+index 8290ff235aa1f8210dd795d9885d7046e2a42765..b6c1ecc59af7b73a6c978c2d35e4ffbb1af7161a 100644
 --- a/net/minecraft/world/entity/monster/Phantom.java
 +++ b/net/minecraft/world/entity/monster/Phantom.java
 @@ -221,6 +221,20 @@ public class Phantom extends Mob implements Enemy {
@@ -119,6 +123,7 @@ diff --git a/net/minecraft/world/entity/monster/Phantom.java b/net/minecraft/wor
          CIRCLE,
          SWOOP;
 diff --git a/net/minecraft/world/item/ItemUtils.java b/net/minecraft/world/item/ItemUtils.java
+index beb13c435ad1b3b23fcc0f0d9a2fd37b1d3d1581..94825c7a9606af7fdcdf96d654409007011be604 100644
 --- a/net/minecraft/world/item/ItemUtils.java
 +++ b/net/minecraft/world/item/ItemUtils.java
 @@ -43,6 +43,19 @@ public class ItemUtils {
@@ -142,9 +147,10 @@ diff --git a/net/minecraft/world/item/ItemUtils.java b/net/minecraft/world/item/
          if (!level.isClientSide()) {
              // Paper start - call EntityDropItemEvent
 diff --git a/net/minecraft/world/level/ServerExplosion.java b/net/minecraft/world/level/ServerExplosion.java
+index 793c34ea7abe7ae904c6986bc6c49e5130587db0..6c771812eb45fd1bab90bf49d16fa284d401de4c 100644
 --- a/net/minecraft/world/level/ServerExplosion.java
 +++ b/net/minecraft/world/level/ServerExplosion.java
-@@ -708,6 +708,11 @@ public class ServerExplosion implements Explosion {
+@@ -710,6 +710,11 @@ public class ServerExplosion implements Explosion {
      public boolean shouldAffectBlocklikeEntities() {
          boolean mobGriefingEnabled = this.level.getGameRules().get(GameRules.MOB_GRIEFING);
          boolean isNotWindCharge = this.source == null || !this.source.is(EntityTypes.BREEZE_WIND_CHARGE) && !this.source.is(EntityTypes.WIND_CHARGE);
@@ -156,4 +162,3 @@ diff --git a/net/minecraft/world/level/ServerExplosion.java b/net/minecraft/worl
          return mobGriefingEnabled ? isNotWindCharge : this.blockInteraction.shouldAffectBlocklikeEntities() && isNotWindCharge;
      }
  
-
