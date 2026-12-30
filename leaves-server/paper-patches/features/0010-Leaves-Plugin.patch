@@ -7,7 +7,7 @@ Subject: [PATCH] [PATCH] Leaves Plugin
 diff --git a/src/main/java/io/papermc/paper/configuration/PaperConfigurations.java b/src/main/java/io/papermc/paper/configuration/PaperConfigurations.java
 --- a/src/main/java/io/papermc/paper/configuration/PaperConfigurations.java
 +++ b/src/main/java/io/papermc/paper/configuration/PaperConfigurations.java
-@@ -322,11 +322,7 @@ public class PaperConfigurations extends Configurations<GlobalConfiguration, Wor
+@@ -394,11 +394,7 @@ public class PaperConfigurations extends Configurations<GlobalConfiguration, Wor
          try {
              return super.createWorldConfig(contextMap);
          } catch (IOException exception) {
@@ -20,18 +20,18 @@ diff --git a/src/main/java/io/papermc/paper/configuration/PaperConfigurations.ja
          }
      }
  
-@@ -342,7 +338,6 @@ public class PaperConfigurations extends Configurations<GlobalConfiguration, Wor
-             for (ServerLevel level : server.getAllLevels()) {
-                 this.createWorldConfig(createWorldContextMap(level), reloader(this.worldConfigClass, level.paperConfig()));
+@@ -420,7 +416,6 @@ public class PaperConfigurations extends Configurations<GlobalConfiguration, Wor
+                 WORLD_CONFIG_INSTANCES.put(contextMap, level.paperConfig()); // fallbacks must read the instance the reloader populates
+                 this.createWorldConfig(contextMap, reloader(this.worldConfigClass, level.paperConfig()));
              }
 -            org.leavesmc.leaves.util.McTechnicalModeHelper.doMcTechnicalModeIf(); // Leaves - mc technical survival mode
-         } catch (Exception ex) {
+         } catch (final Exception ex) {
              throw new RuntimeException("Could not reload paper configuration files", ex);
          }
 diff --git a/src/main/java/org/bukkit/craftbukkit/CraftServer.java b/src/main/java/org/bukkit/craftbukkit/CraftServer.java
 --- a/src/main/java/org/bukkit/craftbukkit/CraftServer.java
 +++ b/src/main/java/org/bukkit/craftbukkit/CraftServer.java
-@@ -398,8 +398,6 @@ public final class CraftServer implements Server {
+@@ -402,8 +402,6 @@ public final class CraftServer implements Server {
  
          CraftRegistry.setMinecraftRegistry(console.registryAccess());
  
@@ -40,7 +40,7 @@ diff --git a/src/main/java/org/bukkit/craftbukkit/CraftServer.java b/src/main/ja
          if (!Main.useConsole) {
              this.getLogger().info("Console input is disabled due to --noconsole command argument");
          }
-@@ -2994,11 +2992,3 @@ public final class CraftServer implements Server {
+@@ -2891,11 +2889,3 @@ public final class CraftServer implements Server {
      }
      // Leaves end - Bot API
  }
@@ -83,7 +83,7 @@ diff --git a/src/main/java/org/bukkit/craftbukkit/entity/CraftComplexPart.java b
 diff --git a/src/main/java/org/bukkit/craftbukkit/entity/CraftPlayer.java b/src/main/java/org/bukkit/craftbukkit/entity/CraftPlayer.java
 --- a/src/main/java/org/bukkit/craftbukkit/entity/CraftPlayer.java
 +++ b/src/main/java/org/bukkit/craftbukkit/entity/CraftPlayer.java
-@@ -3322,18 +3322,6 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
+@@ -3317,18 +3317,6 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
              }
          }
  
@@ -102,4 +102,3 @@ diff --git a/src/main/java/org/bukkit/craftbukkit/entity/CraftPlayer.java b/src/
          return null;
      }
  
-
