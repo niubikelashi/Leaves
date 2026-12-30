@@ -42,4 +42,3 @@ diff --git a/src/main/java/org/bukkit/craftbukkit/command/CraftCommandMap.java b
 +    }
 +    // Leaves end - force minecraft command
  }
-
