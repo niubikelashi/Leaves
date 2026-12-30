@@ -19,18 +19,18 @@ diff --git a/src/main/java/io/papermc/paper/SparksFly.java b/src/main/java/io/pa
 diff --git a/src/main/java/org/bukkit/craftbukkit/CraftServer.java b/src/main/java/org/bukkit/craftbukkit/CraftServer.java
 --- a/src/main/java/org/bukkit/craftbukkit/CraftServer.java
 +++ b/src/main/java/org/bukkit/craftbukkit/CraftServer.java
-@@ -996,6 +996,7 @@ public final class CraftServer implements Server {
+@@ -925,6 +925,7 @@ public final class CraftServer implements Server {
              playerMetadata.removeAll(plugin);
          }
          // Paper end
 +        org.leavesmc.leaves.LeavesConfig.reload(); // Leaves - Server Config
          this.reloadData();
-         org.spigotmc.SpigotConfig.registerCommands(); // Spigot
          io.papermc.paper.command.PaperCommands.registerCommands(this.console); // Paper
+         this.spark.registerCommandBeforePlugins(this); // Paper - spark
 diff --git a/src/main/java/org/bukkit/craftbukkit/Main.java b/src/main/java/org/bukkit/craftbukkit/Main.java
 --- a/src/main/java/org/bukkit/craftbukkit/Main.java
 +++ b/src/main/java/org/bukkit/craftbukkit/Main.java
-@@ -149,6 +149,14 @@ public class Main {
+@@ -156,6 +156,14 @@ public class Main {
                          .ofType(String.class)
                          .defaultsTo("Unknown Server")
                          .describedAs("Name");
@@ -45,4 +45,3 @@ diff --git a/src/main/java/org/bukkit/craftbukkit/Main.java b/src/main/java/org/
              }
          };
  
-
