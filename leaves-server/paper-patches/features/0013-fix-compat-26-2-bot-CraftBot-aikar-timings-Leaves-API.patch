@@ -57,7 +57,7 @@ diff --git a/src/main/java/org/bukkit/craftbukkit/CraftRegionAccessor.java b/src
 diff --git a/src/main/java/org/bukkit/craftbukkit/CraftServer.java b/src/main/java/org/bukkit/craftbukkit/CraftServer.java
 --- a/src/main/java/org/bukkit/craftbukkit/CraftServer.java
 +++ b/src/main/java/org/bukkit/craftbukkit/CraftServer.java
-@@ -287,7 +287,7 @@ public final class CraftServer implements Server {
+@@ -291,7 +291,7 @@ public final class CraftServer implements Server {
      private final io.papermc.paper.potion.PaperPotionBrewer potionBrewer;
      public final io.papermc.paper.SparksFly spark;
      private final ServerConfiguration serverConfig = new PaperServerConfiguration();
@@ -66,7 +66,7 @@ diff --git a/src/main/java/org/bukkit/craftbukkit/CraftServer.java b/src/main/ja
  
      // Paper start - Folia region threading API
      private final io.papermc.paper.threadedregions.scheduler.FallbackRegionScheduler regionizedScheduler = new io.papermc.paper.threadedregions.scheduler.FallbackRegionScheduler();
-@@ -464,7 +464,7 @@ public final class CraftServer implements Server {
+@@ -430,7 +430,7 @@ public final class CraftServer implements Server {
          datapackManager = new io.papermc.paper.datapack.PaperDatapackManager(console.getPackRepository()); // Paper
          this.spark = new io.papermc.paper.SparksFly(this); // Paper - spark
          org.leavesmc.leaves.protocol.core.LeavesProtocolManager.init(); // Leaves - protocol
@@ -74,8 +74,8 @@ diff --git a/src/main/java/org/bukkit/craftbukkit/CraftServer.java b/src/main/ja
 +        // Leaves - 26.2 compat: botManager 构造随 bot 特性延期（docs/deferred-26.2/REMOVED-FEATURES.md）
      }
  
-     public boolean getCommandBlockOverride(String command) {
-@@ -2987,8 +2987,24 @@ public final class CraftServer implements Server {
+     public void applyPaperConfiguration() {
+@@ -2884,8 +2884,24 @@ public final class CraftServer implements Server {
  
      // Leaves start - Bot API
      @Override
@@ -117,7 +117,7 @@ diff --git a/src/main/java/org/bukkit/craftbukkit/entity/CraftEntity.java b/src/
 diff --git a/src/main/java/org/bukkit/craftbukkit/event/CraftEventFactory.java b/src/main/java/org/bukkit/craftbukkit/event/CraftEventFactory.java
 --- a/src/main/java/org/bukkit/craftbukkit/event/CraftEventFactory.java
 +++ b/src/main/java/org/bukkit/craftbukkit/event/CraftEventFactory.java
-@@ -1020,11 +1020,8 @@ public class CraftEventFactory {
+@@ -1022,11 +1022,8 @@ public class CraftEventFactory {
          event.setKeepInventory(keepInventory);
          event.setKeepLevel(victim.keepLevel); // SPIGOT-2222: pre-set keepLevel
          populateFields(victim, event); // Paper - make cancellable
@@ -131,4 +131,3 @@ diff --git a/src/main/java/org/bukkit/craftbukkit/event/CraftEventFactory.java b
          // Paper start - make cancellable
          if (event.isCancelled()) {
              return event;
-
