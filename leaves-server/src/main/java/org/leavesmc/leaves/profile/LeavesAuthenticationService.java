@@ -3,6 +3,7 @@ package org.leavesmc.leaves.profile;
 import com.destroystokyo.paper.profile.PaperServicesDiscoveryService;
 import com.mojang.authlib.minecraft.SessionService;
 import com.mojang.authlib.services.response.discovery.DiscoveryResponse;
+import net.minecraft.SharedConstants;
 
 import java.net.Proxy;
 import java.util.function.Supplier;
@@ -14,7 +15,7 @@ import java.util.function.Supplier;
 public class LeavesAuthenticationService extends PaperServicesDiscoveryService {
 
     public LeavesAuthenticationService(Proxy proxy, boolean servicesKeySetEnabled, Supplier<DiscoveryResponse> discoverySupplier) {
-        super(proxy, servicesKeySetEnabled, discoverySupplier);
+        super(proxy, servicesKeySetEnabled, discoverySupplier, SharedConstants.getCurrentVersion().id());
     }
 
     public static LeavesAuthenticationService create(Proxy proxy, boolean servicesKeySetEnabled, Supplier<DiscoveryResponse> discoverySupplier) {
