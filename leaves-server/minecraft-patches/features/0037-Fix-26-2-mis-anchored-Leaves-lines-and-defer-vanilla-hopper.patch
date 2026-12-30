@@ -4,33 +4,11 @@ Date: Mon, 1 Jan 2024 00:00:00 +0000
 Subject: [PATCH] Fix 26.2 mis-anchored Leaves lines and defer vanilla hopper
 
 
-diff --git a/net/minecraft/commands/Commands.java b/net/minecraft/commands/Commands.java
---- a/net/minecraft/commands/Commands.java
-+++ b/net/minecraft/commands/Commands.java
-@@ -195,8 +195,6 @@ public class Commands {
-             return !requirement.test(this.noPermissionSource);
-         }
-     };
--    private final CommandDispatcher<CommandSourceStack> dispatcher = new CommandDispatcher<>();
--
-     // Leaves start - force minecraft command
-     private final CommandDispatcher<CommandSourceStack> dispatcher = new CommandDispatcher<>() {
- 
-@@ -213,8 +211,10 @@ public class Commands {
-     };
-     // Leaves end - force minecraft command
-     // Paper start - Brigadier API - modern minecraft overloads that do not use redirects but are copies instead
-+    public Commands(final Commands.CommandSelection commandSelection, final CommandBuildContext context) {
-         this(commandSelection, context, false);
-     }
-+
-     public Commands(final Commands.CommandSelection commandSelection, final CommandBuildContext context, final boolean modern) {
-     // Paper end - Brigadier API - modern minecraft overloads that do not use redirects but are copies instead
-         AdvancementCommands.register(this.dispatcher);
 diff --git a/net/minecraft/server/MinecraftServer.java b/net/minecraft/server/MinecraftServer.java
+index aa4bf406d3f523ebef19784f1660302d39af28c9..a1f173fb4bf4b54232cca3e037dc2f4c600ed3f5 100644
 --- a/net/minecraft/server/MinecraftServer.java
 +++ b/net/minecraft/server/MinecraftServer.java
-@@ -1932,9 +1932,8 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+@@ -1961,9 +1961,8 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
      }
  
      public String getServerModName() {
@@ -42,9 +20,10 @@ diff --git a/net/minecraft/server/MinecraftServer.java b/net/minecraft/server/Mi
          return this.clockManager;
      }
 diff --git a/net/minecraft/world/entity/monster/skeleton/Skeleton.java b/net/minecraft/world/entity/monster/skeleton/Skeleton.java
+index f1a14bdf0ed91f186fcc30012b57ff5e8771c1e8..0a8fae3ebf652e6194123b3717ac5d594182be1b 100644
 --- a/net/minecraft/world/entity/monster/skeleton/Skeleton.java
 +++ b/net/minecraft/world/entity/monster/skeleton/Skeleton.java
-@@ -82,7 +82,6 @@ public class Skeleton extends AbstractSkeleton {
+@@ -91,7 +91,6 @@ public class Skeleton extends AbstractSkeleton {
      protected SoundEvent getStepSound() {
          return SoundEvents.SKELETON_STEP;
      }
@@ -53,9 +32,10 @@ diff --git a/net/minecraft/world/entity/monster/skeleton/Skeleton.java b/net/min
      // Leaves start - spider jockeys drop gapples
      @Override
 diff --git a/net/minecraft/world/entity/player/Player.java b/net/minecraft/world/entity/player/Player.java
+index f3e00d7dd0628113683374f356dd25e26ab93c9e..c05e39db815aaaae3214981225c78ae454e79938 100644
 --- a/net/minecraft/world/entity/player/Player.java
 +++ b/net/minecraft/world/entity/player/Player.java
-@@ -2071,12 +2071,11 @@ public abstract class Player extends Avatar implements ContainerUser {
+@@ -2150,12 +2150,11 @@ public abstract class Player extends Avatar implements ContainerUser {
              }
          }
  
@@ -74,6 +54,7 @@ diff --git a/net/minecraft/world/entity/player/Player.java b/net/minecraft/world
      public Vec3 getRopeHoldPosition(final float partialTickTime) {
          double xOff = 0.22 * (this.getMainArm() == HumanoidArm.RIGHT ? -1.0 : 1.0);
 diff --git a/net/minecraft/world/level/block/BambooStalkBlock.java b/net/minecraft/world/level/block/BambooStalkBlock.java
+index 7c3e1a0204c9fcbd47ee320393e1cdeaacc4b954..d74764b0d83a19bf3ce4ff0320398a7113793707 100644
 --- a/net/minecraft/world/level/block/BambooStalkBlock.java
 +++ b/net/minecraft/world/level/block/BambooStalkBlock.java
 @@ -101,11 +101,11 @@ public class BambooStalkBlock extends Block implements BonemealableBlock {
@@ -92,6 +73,7 @@ diff --git a/net/minecraft/world/level/block/BambooStalkBlock.java b/net/minecra
  
      @Override
 diff --git a/net/minecraft/world/level/block/CactusBlock.java b/net/minecraft/world/level/block/CactusBlock.java
+index 4109b83635ea40b7ef2ea75c76092487c7155e89..9b4e9fe1cdffeed339f57f15cb95691dce30a3c9 100644
 --- a/net/minecraft/world/level/block/CactusBlock.java
 +++ b/net/minecraft/world/level/block/CactusBlock.java
 @@ -40,11 +40,11 @@ public class CactusBlock extends Block {
@@ -110,6 +92,7 @@ diff --git a/net/minecraft/world/level/block/CactusBlock.java b/net/minecraft/wo
  
      @Override
 diff --git a/net/minecraft/world/level/block/ChorusFlowerBlock.java b/net/minecraft/world/level/block/ChorusFlowerBlock.java
+index bee053ae70ed6885126b879e823a6501b5d3f805..43d227f20018df818cde01ad0b90810dac57b2dd 100644
 --- a/net/minecraft/world/level/block/ChorusFlowerBlock.java
 +++ b/net/minecraft/world/level/block/ChorusFlowerBlock.java
 @@ -36,10 +36,11 @@ public class ChorusFlowerBlock extends Block {
@@ -127,6 +110,7 @@ diff --git a/net/minecraft/world/level/block/ChorusFlowerBlock.java b/net/minecr
  
      @Override
 diff --git a/net/minecraft/world/level/block/SugarCaneBlock.java b/net/minecraft/world/level/block/SugarCaneBlock.java
+index 93e92dba03cefbf217eae1a73573da7f11cfe607..d5b0f4436f652aeb7351d03b57995803fa589034 100644
 --- a/net/minecraft/world/level/block/SugarCaneBlock.java
 +++ b/net/minecraft/world/level/block/SugarCaneBlock.java
 @@ -36,11 +36,11 @@ public class SugarCaneBlock extends Block {
@@ -145,9 +129,10 @@ diff --git a/net/minecraft/world/level/block/SugarCaneBlock.java b/net/minecraft
  
      @Override
 diff --git a/net/minecraft/world/level/block/TntBlock.java b/net/minecraft/world/level/block/TntBlock.java
+index 2b85cd20ac9088134dd235350ac75f5bded3a9e2..db894f7d1a744f181b282ae38a1394b92daec84c 100644
 --- a/net/minecraft/world/level/block/TntBlock.java
 +++ b/net/minecraft/world/level/block/TntBlock.java
-@@ -43,9 +43,9 @@ public class TntBlock extends Block {
+@@ -45,9 +45,9 @@ public class TntBlock extends Block {
      @Override
      protected void onPlace(final BlockState state, final Level level, final BlockPos pos, final BlockState oldState, final boolean movedByPiston) {
          if (!oldState.is(state.getBlock())) {
@@ -160,9 +145,10 @@ diff --git a/net/minecraft/world/level/block/TntBlock.java b/net/minecraft/world
      }
  
 diff --git a/net/minecraft/world/level/chunk/LevelChunk.java b/net/minecraft/world/level/chunk/LevelChunk.java
+index 25e1fce3ae5bd0201937689748450377f4657381..de3eefdb844685999adf2af42d05359fff849392 100644
 --- a/net/minecraft/world/level/chunk/LevelChunk.java
 +++ b/net/minecraft/world/level/chunk/LevelChunk.java
-@@ -751,13 +751,13 @@ public class LevelChunk extends ChunkAccess implements DebugValueSource, ca.spot
+@@ -732,13 +732,13 @@ public class LevelChunk extends ChunkAccess implements DebugValueSource, ca.spot
  
      public void setLoaded(final boolean loaded) {
          this.loaded = loaded;
@@ -178,4 +164,3 @@ diff --git a/net/minecraft/world/level/chunk/LevelChunk.java b/net/minecraft/wor
      public Level getLevel() {
          return this.level;
      }
-
