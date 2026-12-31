@@ -39,7 +39,6 @@ import org.leavesmc.leaves.protocol.syncmatica.SyncmaticaProtocol;
 import org.leavesmc.leaves.region.IRegionFileFactory;
 import org.leavesmc.leaves.region.RegionFileFormat;
 import org.leavesmc.leaves.region.linear.LinearVersion;
-import org.leavesmc.leaves.util.LeavesUpdateHelper;
 import org.leavesmc.leaves.util.MathUtils;
 import org.leavesmc.leaves.util.McTechnicalModeHelper;
 import org.leavesmc.leaves.util.ServerI18nUtil;
@@ -114,6 +113,26 @@ public final class LeavesConfig {
         } catch (final Exception ex) {
             LeavesLogger.LOGGER.error("Unable to save leaves config", ex);
         }
+    }
+
+    public static UpdateConfig update = new UpdateConfig();
+
+    @GlobalConfigCategory("update")
+    public static class UpdateConfig {
+        @GlobalConfig("enabled")
+        public boolean enabled = true;
+
+        @GlobalConfig("repository")
+        public String repository = "niubikelashi/Leaves";
+
+        @GlobalConfig("allow-prerelease")
+        public boolean allowPrerelease = true;
+
+        @GlobalConfig("check-on-startup")
+        public boolean checkOnStartup = true;
+
+        @GlobalConfig("auto-download")
+        public boolean autoDownload = false;
     }
 
     public static ModifyConfig modify = new ModifyConfig();
@@ -1038,20 +1057,9 @@ public final class LeavesConfig {
 
         @GlobalConfigCategory("auto-update")
         public static class AutoUpdateConfig {
-            @GlobalConfig(value = "enable", lock = true, validator = AutoUpdateValidator.class)
+            // Retain legacy values for existing files, but never start the official updater.
+            @GlobalConfig(value = "enable", lock = true)
             public boolean enable = false;
-
-            private static class AutoUpdateValidator extends BooleanConfigValidator {
-                @Override
-                public void runAfterLoader(Boolean value, boolean reload) {
-                    if (!reload) {
-                        LeavesUpdateHelper.init();
-                        if (value) {
-                            LeavesLogger.LOGGER.warn("Auto-Update is not completely safe. Enabling it may cause data security problems!");
-                        }
-                    }
-                }
-            }
 
             @GlobalConfig(value = "download-source", lock = true, validator = DownloadSourceValidator.class)
             public String source = "application";
