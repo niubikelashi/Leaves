@@ -97,6 +97,35 @@ class Updates(unittest.TestCase):
         self.assertFalse(self.marker.exists())
         self.assertEqual(self.core.read_bytes(), self.old)
 
+    def test_latest_bootstrap_then_java_update(self):
+        with patch.object(self.u, 'select', return_value=None):
+            self.app.execute('stage')
+        self.assertFalse(self.marker.exists())
+        self.java_stage()
+        with patch('os.execv', side_effect=SystemExit), self.assertRaises(SystemExit):
+            self.u.Updater(self.root, REPO, None).execute('run')
+        self.assertEqual(self.core.read_bytes(), self.new)
+
+    def test_installed_but_cleanup_failed(self):
+        self.java_stage()
+        stale = self.state / ('backup-' + '0' * 64 + '.jar')
+        stale.write_bytes(b'old')
+        original = Path.unlink
+
+        def deny(path, *args, **kwargs):
+            if path in (self.marker, stale):
+                raise OSError('read only')
+            return original(path, *args, **kwargs)
+
+        errors = io.StringIO()
+        with patch.object(Path, 'unlink', deny), patch('sys.stderr', errors), \
+                patch('os.execv', side_effect=SystemExit), self.assertRaises(SystemExit):
+            self.app.execute('run')
+        self.assertEqual(self.core.read_bytes(), self.new)
+        self.assertNotIn('无法应用暂存', errors.getvalue())
+        for text in ('已安装 bbbbbbb', stale.name, self.marker.name):
+            self.assertIn(text, errors.getvalue())
+
     def test_unknown_bootstrap(self):
         self.java_stage()
         with self.assertRaises(ValueError):
