@@ -62,7 +62,7 @@
      )
  }
  
-@@ -93,8 +_,21 @@
+@@ -93,8 +_,22 @@
      }
  }
  
@@ -77,6 +77,7 @@
 +        resources { srcDir("../paper-server/src/test/resources") }
 +    }
 +}
++tasks.test { include("org/leavesmc/leaves/util/GitHubReleaseTest.class") }
 +// Leaves end - build change
  
  configurations.consumable("runtimeConfiguration") {
