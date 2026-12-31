@@ -1,0 +1,25 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Contributors <contributors@leavesmc.org>
+Date: Thu, 31 Dec 2026 01:34:23 -0000
+Subject: [PATCH] Guard pairing equipment updates for new living entities
+
+Fix the misplaced age guard after replaying the legacy patches.
+
+diff --git a/net/minecraft/server/level/ServerEntity.java b/net/minecraft/server/level/ServerEntity.java
+--- a/net/minecraft/server/level/ServerEntity.java
++++ b/net/minecraft/server/level/ServerEntity.java
+@@ -466,9 +466,11 @@
+             if (!slots.isEmpty()) {
+                 broadcast.accept(new ClientboundSetEquipmentPacket(this.entity.getId(), slots, true)); // Paper - data sanitization
+             }
+-            ((LivingEntity) this.entity).detectEquipmentUpdates(); // CraftBukkit - SPIGOT-3789: sync again immediately after sending
+-        }
+-            if (this.entity.totalEntityAge == 0) ((LivingEntity) this.entity).detectEquipmentUpdates(); // CraftBukkit - SPIGOT-3789: sync again immediately after sending // Leaves - fix chunk reload detector (#492)
++            if (livingEntity.totalEntityAge == 0) { // Leaves - fix chunk reload detector (#492)
++                livingEntity.detectEquipmentUpdates(); // CraftBukkit - SPIGOT-3789: sync again immediately after sending
++            }
++        }
++
+         if (!this.entity.getPassengers().isEmpty()) {
+             broadcast.accept(new ClientboundSetPassengersPacket(this.entity));
+         }
