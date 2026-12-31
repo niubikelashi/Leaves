@@ -90,6 +90,25 @@ class Updates(unittest.TestCase):
             fresh.execute('apply')
             self.assertEqual(self.core.read_bytes(), self.old)
 
+    def test_corrupt_deflate_still_launches_old_core(self):
+        buf = io.BytesIO()
+        index = 'META-INF/versions.list'
+        with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr(index, f'{NEW}\t26.4.1\t26.4.1/leaves-26.4.1.jar')
+            archive.writestr('META-INF/versions/26.4.1/server-26.4.1.jar.patch', 'patch')
+        corrupt = bytearray(buf.getvalue())
+        corrupt[30 + len(index)] |= 6  # reserved DEFLATE block type in the first entry
+        for sha, reason in [('0' * 64, '摘要'), (digest(corrupt), '压缩')]:
+            with self.subTest(reason=reason):
+                self.java_stage(sha256=sha)
+                self.candidate.write_bytes(corrupt)
+                errors = io.StringIO()
+                with patch('sys.stderr', errors), patch('os.execv', side_effect=SystemExit), self.assertRaises(SystemExit):
+                    self.app.execute('run')
+                self.assertIn(reason, errors.getvalue())
+                self.assertFalse(self.marker.exists())
+                self.assertEqual(self.core.read_bytes(), self.old)
+
     def test_bad_pending_is_quarantined_on_start(self):
         self.java_stage(repository='wrong/repo')
         with patch('os.execv', side_effect=SystemExit), self.assertRaises(SystemExit):
