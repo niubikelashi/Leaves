@@ -90,6 +90,7 @@ public final class LeavesConfig {
         GlobalConfigManager.init();
 
         LeavesCommand.INSTANCE.register();
+        org.leavesmc.leaves.util.LeavesUpdateHelper.init();
     }
 
     public static void reload() {
