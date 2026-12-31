@@ -12,6 +12,7 @@ from contextlib import contextmanager, ExitStack
 from urllib.parse import urlsplit
 from urllib.request import build_opener, HTTPRedirectHandler, Request
 import zipfile
+import zlib
 
 REPO = 'niubikelashi/Leaves'
 MC = '26.4.1'
@@ -131,19 +132,25 @@ def read_meta(path):
     return json.loads(path.read_bytes())
 
 
-def verify(path):
+def verify(path, expected=None):
     require(not path.is_symlink() and path.is_file() and path.stat().st_size <= MAX_JAR, '核心文件异常')
-    require(zipfile.is_zipfile(path), '核心不是有效 JAR')
-    with zipfile.ZipFile(path) as jar:
-        entry = jar.getinfo('META-INF/versions.list')
-        require(entry.file_size <= 1024, '版本记录过大')
-        fields = jar.read(entry).decode().strip().split('\t')
-        require(fields[1:] == [MC, f'{MC}/leaves-{MC}.jar'], '核心版本不符')
-        jar.getinfo(f'META-INF/versions/{MC}/server-{MC}.jar.patch')
     digest = hashlib.sha256()
     with path.open('rb') as stream:
         for chunk in iter(lambda: stream.read(65536), b''):
             digest.update(chunk)
+    if expected is not None:
+        require(digest.hexdigest() == expected, '核心摘要错误')
+    try:
+        with zipfile.ZipFile(path) as jar:
+            entry = jar.getinfo('META-INF/versions.list')
+            require(entry.file_size <= 1024, '版本记录过大')
+            require(entry.compress_type in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED), '版本索引压缩格式不支持')
+            with jar.open(entry) as stream:
+                fields = stream.read(1025).decode().strip().split('\t')
+            require(fields[1:] == [MC, f'{MC}/leaves-{MC}.jar'], '核心版本不符')
+            jar.getinfo(f'META-INF/versions/{MC}/server-{MC}.jar.patch')
+    except (zlib.error, zipfile.BadZipFile, EOFError, RuntimeError, KeyError) as exc:
+        raise ValueError('核心压缩数据损坏或格式不支持') from exc
     return digest.hexdigest()
 
 
@@ -193,7 +200,7 @@ class Updater:
         require(len(digests) == 1, '摘要缺失或重复')
         with temporary(self.state) as tmp:
             tmp.write_bytes(fetch(base + name, MAX_JAR))
-            require(verify(tmp) == digests[0], '下载摘要错误')
+            verify(tmp, digests[0])
             meta = dict(repository=self.repo, minecraft=MC, current=revision, target=target,
                         currentSha256=current_hash, sha256=digests[0])
             os.replace(tmp, self.candidate)
@@ -208,8 +215,10 @@ class Updater:
         current, target = meta['current'], meta['target']
         require(current == self.identity() and current != target and re.fullmatch('[0-9a-f]{40}', target),
                 '本地版本或目标提交错误')
-        before, after = verify(self.core), verify(self.candidate)
-        require(before == meta['currentSha256'] and after == meta['sha256'] and before != after, '替换前摘要错误')
+        require(isinstance(meta['sha256'], str) and isinstance(meta['currentSha256'], str), '摘要格式错误')
+        before = verify(self.core, meta['currentSha256'])
+        after = verify(self.candidate, meta['sha256'])
+        require(before != after, '目标核心与当前核心相同')
         backup = self.state / ('backup-' + before + '.jar')
         with temporary(self.state) as tmp:
             shutil.copyfile(self.core, tmp)
