@@ -174,6 +174,11 @@ class Updater:
 
     def stage(self, check):
         revision = self.identity()
+        current_hash = verify(self.core)
+        if self.current and not check:
+            known = read_meta(self.history) if self.history.exists() else {}
+            known[current_hash] = revision
+            save(self.history, json.dumps(known).encode())
         release = select(self.repo, revision)
         if not release:
             print('未找到可用更新')
@@ -186,16 +191,11 @@ class Updater:
         pattern = re.compile(r'([0-9a-fA-F]{64})[ \t]+\*?' + re.escape(name))
         digests = [m[1].lower() for line in sums if (m := pattern.fullmatch(line))]
         require(len(digests) == 1, '摘要缺失或重复')
-        current_hash = verify(self.core)
         with temporary(self.state) as tmp:
             tmp.write_bytes(fetch(base + name, MAX_JAR))
             require(verify(tmp) == digests[0], '下载摘要错误')
             meta = dict(repository=self.repo, minecraft=MC, current=revision, target=target,
                         currentSha256=current_hash, sha256=digests[0])
-            if self.current:
-                known = read_meta(self.history) if self.history.exists() else {}
-                known[current_hash] = revision
-                save(self.history, json.dumps(known).encode())
             os.replace(tmp, self.candidate)
             save(self.marker, json.dumps(meta).encode())
         print('已校验并暂存，正常重启后生效')
@@ -231,11 +231,18 @@ class Updater:
             history['priorRepository'] = known['priorRepository']
         save(self.history, json.dumps(history).encode())
         os.replace(self.candidate, self.core)
-        self.marker.unlink()
-        print('已切换至', target[:7])
-        for old in self.state.glob('backup-*.jar'):
-            if old != backup and re.fullmatch(r'backup-[a-f0-9]{64}\.jar', old.name):
-                old.unlink()
+        print('已切换至', target[:7], flush=True)
+        stale = [self.marker]
+        try:
+            stale.extend(old for old in self.state.glob('backup-*.jar')
+                         if old != backup and re.fullmatch(r'backup-[a-f0-9]{64}\.jar', old.name))
+        except OSError as exc:
+            print(f'已安装 {target[:7]}，未能列出旧备份：{exc}', file=sys.stderr)
+        for old in stale:
+            try:
+                old.unlink(missing_ok=True)
+            except OSError as exc:
+                print(f'已安装 {target[:7]}，未能清理 {old.name}：{exc}', file=sys.stderr)
 
     def rollback(self):
         record = read_meta(self.history)
