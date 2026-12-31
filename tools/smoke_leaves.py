@@ -19,16 +19,23 @@ def boot(work, java, attempt):
         port = probe.getsockname()[1]
     command = [java, '-Xms512M', '-Xmx2G', '-Dterminal.jline=false', '-Dterminal.ansi=false',
                '-jar', 'server.jar', '--nogui', '--host', '127.0.0.1', '--port', str(port)]
+    if attempt == 2:
+        # No automatic check on this boot. Exercise manual requests without a live release.
+        command[1:1] = ['-Dhttps.proxyHost=127.0.0.1', '-Dhttps.proxyPort=1', '-Dstdout.encoding=UTF-8']
     with subprocess.Popen(command, cwd=work, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                           stderr=subprocess.STDOUT) as proc:
         timer = threading.Timer(240, proc.kill)
         timer.start()
         try:
             with log.open('wb') as out:
+                commands = iter([b'leaves update check\n', b'leaves update\n', b'stop\n'])
                 for line in proc.stdout:
                     out.write(line)
                     if b'Done (' in line:
-                        proc.stdin.write(b'leaves reload\nstop\n')
+                        proc.stdin.write(b'leaves reload\n' + (next(commands) if attempt == 2 else b'stop\n'))
+                        proc.stdin.flush()
+                    elif attempt == 2 and '更新失败：'.encode() in line:
+                        proc.stdin.write(next(commands))
                         proc.stdin.flush()
             assert proc.wait() == 0, log
         finally:
@@ -66,7 +73,10 @@ def test_restart(base, java, jar):
     second = boot(work, java, 2)
     assert second.count('Leaves config reload complete') == 1, 'Expected a single reload response'
     assert '    check-on-startup: false' in config.read_text(encoding='utf-8')
-    print('PASS: generated config, one reload response per boot, preserved startup preference')
+    assert second.count('正在检查 niubikelashi/Leaves') == 2, 'Expected both update commands'
+    assert second.count('更新失败：') == 2, 'Expected two offline responses'
+    assert not (work / '.leaves-update' / 'pending.json').exists()
+    print('PASS: preserved config, reload, offline update check and stage requests')
 
 
 if __name__ == '__main__':
