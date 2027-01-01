@@ -82,6 +82,36 @@ def run_case(jar: Path, case: str) -> None:
             properties.write('\nlevel-name=readback\n')
         run_server(work, java, 'read')
         assert 'Preparing level "readback"' in (work / 'proberead.log').read_text(encoding='utf-8')
+        # Never let an Anvil-only runtime silently create a competing region.
+        failures = []
+        for mode in ('linear-config', 'linear-file'):
+            candidate = work / mode
+            shutil.copytree(world, candidate)
+            with (work / 'server.properties').open('a') as properties:
+                properties.write(f'\nlevel-name={mode}\n')
+            fmt = 'LINEAR' if mode == 'linear-config' else 'ANVIL'
+            (work / 'leaves.yml').write_text(f'settings:\n  region:\n    format: {fmt}\n')
+            config_before = (work / 'leaves.yml').read_bytes()
+            folder = candidate / region.relative_to(world)
+            marker = folder / 'r.-1.0.linear'
+            if mode == 'linear-file':
+                (folder / 'r.-1.0.mca').rename(marker)
+            before = {f.name: hashlib.sha256(f.read_bytes()).digest() for f in folder.iterdir() if f.is_file()}
+            log = work / (mode + '.log')
+            with log.open('wb') as out:
+                subprocess.run([*java, '-jar', 'server.jar', '--nogui', '--port', '0'], cwd=work,
+                               input=b'stop\n', stdout=out, stderr=subprocess.STDOUT, timeout=150)
+            text = log.read_text(encoding='utf-8', errors='replace')
+            after = {f.name: hashlib.sha256(f.read_bytes()).digest() for f in folder.iterdir() if f.is_file()}
+            if mode == 'linear-config':
+                refused = ('Unsupported Linear region format in settings.region.format' in text
+                           and (work / 'leaves.yml').read_bytes() == config_before)
+            else:
+                refused = any('Unsupported Linear region file:' in line and marker.name in line for line in text.splitlines())
+            if not refused or 'Preparing level' in text or 'Done (' in text or before != after:
+                failures.append(mode)
+            print(mode, 'started=', 'Done (' in text, 'unchanged=', before == after, flush=True)
+        assert not failures, failures
     elif case == 'archive':
         (work / 'leaves.yml').write_text('settings:\n  modify:\n    fakeplayer:\n      manual-save-and-load: true\n      resident-fakeplayer: true\n')
         run_server(work, java, 'archive')
