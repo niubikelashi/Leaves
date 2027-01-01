@@ -1,0 +1,44 @@
+From e92a2f909a7d374706d00ce5cab78b90376af4b4 Mon Sep 17 00:00:00 2001
+From: compat-bot <compat-bot@localhost>
+Date: Fri, 1 Jan 2027 17:48:55 +0800
+Subject: [PATCH 108/117] Route container clicks through target protection and
+ cancellable block interaction
+
+---
+ .../server/level/ServerPlayerGameMode.java    | 23 +++++++++++++++++++
+ 1 file changed, 23 insertions(+)
+
+diff --git a/net/minecraft/server/level/ServerPlayerGameMode.java b/net/minecraft/server/level/ServerPlayerGameMode.java
+index f427b2d..acc6044 100644
+--- a/net/minecraft/server/level/ServerPlayerGameMode.java
++++ b/net/minecraft/server/level/ServerPlayerGameMode.java
+@@ -533,6 +533,29 @@ public class ServerPlayerGameMode {
+     public BlockPos interactPosition;
+     public InteractionHand interactHand;
+     public ItemStack interactItemStack;
++    public InteractionResult tryContainerBehind(BlockPos pos, Direction face, InteractionHand hand) {
++        if (this.player.isSpectator() || !this.level.hasChunkAt(pos)) return InteractionResult.FAIL;
++        if (!(this.level.getBlockEntity(pos) instanceof net.minecraft.world.level.block.entity.RandomizableContainerBlockEntity target)) {
++            return InteractionResult.PASS;
++        }
++        if (!this.canUseContainerBehind(pos)) return InteractionResult.FAIL;
++        var hit = new BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(pos), face, pos, false);
++        var stack = this.player.getItemInHand(hand);
++        var event = org.bukkit.craftbukkit.event.CraftEventFactory.callPlayerInteractEvent(this.player,
++            org.bukkit.event.block.Action.RIGHT_CLICK_BLOCK, pos, face, stack, false, this.player.getCooldowns().isOnCooldown(stack), hand, hit.getLocation());
++        if (event.useInteractedBlock() == org.bukkit.event.Event.Result.DENY || !this.canUseContainerBehind(pos)
++            || this.level.getBlockEntity(pos) != target) return InteractionResult.FAIL;
++        // Never forward item placement or overwrite the outer sign interaction's Paper packet state.
++        return this.level.getBlockState(pos).useWithoutItem(this.level, this.player, hit);
++    }
++
++    private boolean canUseContainerBehind(BlockPos pos) {
++        return this.player.level() == this.level && !this.player.isSpectator() && this.player.isAlive()
++            && this.level.hasChunkAt(pos) && this.level.getWorldBorder().isWithinBounds(pos)
++            && this.player.isWithinBlockInteractionRange(pos, 0.0) && this.player.mayInteract(this.level, pos)
++            && this.level.getBlockState(pos).getBlock().isEnabled(this.level.enabledFeatures());
++    }
++
+     public InteractionResult useItemOn(
+         final ServerPlayer player, final Level level, final ItemStack itemStack, final InteractionHand hand, final BlockHitResult hitResult
+     ) {
