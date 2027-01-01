@@ -25,12 +25,13 @@ public class CraftLookAction extends CraftBotAction<LookAction, ServerLookAction
 
     @Override
     public LookAction setTarget(Player player) {
-        serverAction.setTarget(((CraftPlayer) player).getHandle());
+        serverAction.setTarget(player == null ? null : ((CraftPlayer) player).getHandle());
         return this;
     }
 
     @Override
     public Player getTarget() {
-        return serverAction.getTarget().getBukkitEntity();
+        var target = serverAction.getTarget();
+        return target == null ? null : target.getBukkitEntity();
     }
 }
