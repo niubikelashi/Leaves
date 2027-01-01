@@ -311,7 +311,7 @@ public class ServuxHudDataProtocol implements LeavesProtocol {
             (buf, payload) -> {
                 buf.writeVarInt(payload.packetType().type);
                 switch (payload.packetType()) {
-                    case PACKET_S2C_NBT_RESPONSE_DATA -> buf.writeBytes(payload.buffer().copy());
+                    case PACKET_S2C_NBT_RESPONSE_DATA -> buf.writeBytes(payload.buffer(), payload.buffer().readerIndex(), payload.buffer().readableBytes());
                     case PACKET_C2S_METADATA_REQUEST, PACKET_S2C_METADATA, PACKET_C2S_SPAWN_DATA_REQUEST,
                          PACKET_S2C_SPAWN_DATA, PACKET_S2C_WEATHER_TICK, PACKET_C2S_RECIPE_MANAGER_REQUEST,
                          PACKET_C2S_DATA_LOGGER_REQUEST, PACKET_S2C_DATA_LOGGER_TICK -> buf.writeNbt(payload.nbt());
