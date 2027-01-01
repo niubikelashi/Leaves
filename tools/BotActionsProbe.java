@@ -245,8 +245,52 @@ public class BotActionsProbe extends JavaPlugin implements Listener {
         check(absolute.getX() == 123 && repeat.getPos().getY() == 125 && Math.abs(Math.IEEEremainder(bot.getYRot()+90,360)) < .1, "look repeat absolute position yaw=" + bot.getYRot());
         reset(0);
     }
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    private void replacedRuns() {
+        var api = bot.getBukkitEntity();
+        for (String mode : List.of("indexed", "all", "sibling", "plugin")) {
+            after(3, () -> {
+                reset(0);
+                boolean sibling = mode.equals("sibling") || mode.equals("plugin");
+                if (sibling) start("sneak");
+                start("swap");
+                int index = sibling ? 1 : 0;
+                var handle = bot.getBotActions().get(index);
+                var same = api.getAction(index);
+                duringStop = () -> {
+                    api.stopAction(mode.equals("plugin") ? 0 : index);
+                    api.addAction((org.leavesmc.leaves.entity.bot.action.BotAction) same);
+                };
+                if (mode.equals("plugin")) api.stopAllActions();
+                else action(mode.equals("indexed") ? "stop 0" : "stop all");
+                check(duringStop == null && size() == 1 && bot.getBotActions().getFirst() == handle, "replacement survives stop " + mode);
+                reset(0);
+            });
+        }
+        after(3, () -> {
+            start("sneak");
+            start("swap");
+            var same = api.getAction(1);
+            duringExecute = () -> {
+                int scheduled = MinecraftServer.getServer().getTickCount();
+                api.stopAction(1);
+                api.addAction((org.leavesmc.leaves.entity.bot.action.BotAction) same);
+                same.setOnSuccess(a -> {
+                    int elapsed = MinecraftServer.getServer().getTickCount() - scheduled;
+                    check(elapsed == 1, "replacement first tick delay=" + elapsed);
+                    replacementRan = true;
+                });
+            };
+        });
+        after(6, () -> {
+            check(replacementRan, "replacement actually executed");
+            reset(0);
+        });
+    }
+    private boolean replacementRan;
     private void plan() {
         after(3, this::lookContract);
+        replacedRuns();
         apiStops();
         reentrantStops();
         after(30, () -> {
