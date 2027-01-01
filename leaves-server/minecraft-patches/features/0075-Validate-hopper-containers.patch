@@ -1,0 +1,51 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: compat-bot <compat-bot@localhost>
+Date: Fri, 1 Jan 2027 15:56:37 +0800
+Subject: [PATCH] Revalidate both inventories after move listeners before
+ extracting a whole stack
+
+---
+ .../level/block/entity/HopperBlockEntity.java | 26 ++++++++++++++++---
+ 1 file changed, 22 insertions(+), 4 deletions(-)
+
+diff --git a/net/minecraft/world/level/block/entity/HopperBlockEntity.java b/net/minecraft/world/level/block/entity/HopperBlockEntity.java
+index 02cc41782de645669eca523f0e25baf4bb4070ef..a6d2ed5258ee0f8bc4298b2b2e58b03b12fdc5e8 100644
+--- a/net/minecraft/world/level/block/entity/HopperBlockEntity.java
++++ b/net/minecraft/world/level/block/entity/HopperBlockEntity.java
+@@ -312,14 +312,32 @@ public class HopperBlockEntity extends RandomizableContainerBlockEntity implemen
+     // Leaves - only the unlimited wool counter needs to distinguish plugin output from actual extraction.
+     private boolean syntheticPull;
+ 
++    private static boolean isLiveTransferContainer(final Container container) {
++        if (container instanceof Entity entity) return !entity.isRemoved();
++        if (container instanceof BlockEntity block) {
++            final Level world = block.getLevel();
++            return !block.isRemoved() && world != null && world.hasChunkAt(block.getBlockPos())
++                && world.getBlockEntity(block.getBlockPos()) == block;
++        }
++        if (container instanceof net.minecraft.world.CompoundContainer pair) {
++            if (!isLiveTransferContainer(pair.container1) || !isLiveTransferContainer(pair.container2)) return false;
++            if (pair.container1 instanceof ChestBlockEntity chest && pair.container2 instanceof ChestBlockEntity) {
++                // Both halves may still exist but no longer form the same double chest.
++                final Level world = chest.getLevel();
++                final BlockPos pos = chest.getBlockPos();
++                return world != null && getBlockContainer(world, pos, world.getBlockState(pos)) instanceof net.minecraft.world.CompoundContainer current
++                    && current.container1 == pair.container1 && current.container2 == pair.container2;
++            }
++        }
++        return true;
++    }
++
+     private static boolean pullWholeStack(final Level level, final Hopper hopper, final Container source, final ItemStack original, final int slot) {
+         final ItemStack snapshot = original.copy();
+         final ItemStack offered = skipPullModeEventFire ? snapshot : callPullMoveEvent(hopper, source, snapshot.copy());
+         // Never roll back or extract a slot another plugin changed in the callback.
+-        if (offered == null || offered.isEmpty() || !ItemStack.matches(snapshot, source.getItem(slot))
+-            || source instanceof BlockEntity block && block.isRemoved()
+-            || hopper instanceof BlockEntity target && target.isRemoved()
+-            || hopper instanceof net.minecraft.world.entity.Entity entity && entity.isRemoved()) {
++        if (offered == null || offered.isEmpty() || !isLiveTransferContainer(source) || !isLiveTransferContainer(hopper)
++            || !ItemStack.matches(snapshot, source.getItem(slot))) {
+             return true;
+         }
+ 
