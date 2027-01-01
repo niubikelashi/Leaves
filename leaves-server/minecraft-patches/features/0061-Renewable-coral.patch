@@ -1,0 +1,64 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: compat-bot <compat-bot@localhost>
+Date: Fri, 1 Jan 2027 14:59:30 +0800
+Subject: [PATCH] Connect living coral plants and expanded fans to bone meal
+
+
+diff --git a/net/minecraft/world/level/block/CoralFanBlock.java b/net/minecraft/world/level/block/CoralFanBlock.java
+index b9db4321f1f206dc2d3b223d50518fbe74351d65..ed94e338549339cf3f5dfad228b282e2ab0c1799 100644
+--- a/net/minecraft/world/level/block/CoralFanBlock.java
++++ b/net/minecraft/world/level/block/CoralFanBlock.java
+@@ -11,7 +11,13 @@ import net.minecraft.world.level.block.state.BlockBehaviour;
+ import net.minecraft.world.level.block.state.BlockState;
+ import net.minecraft.world.level.material.Fluids;
+ 
+-public class CoralFanBlock extends BaseCoralFanBlock {
++public class CoralFanBlock extends BaseCoralFanBlock implements org.leavesmc.leaves.util.FertilizableCoral {
++    @Override
++    public boolean isEnabled() {
++        var mode = org.leavesmc.leaves.LeavesConfig.modify.renewableCoral;
++        return mode == org.leavesmc.leaves.LeavesConfig.ModifyConfig.RenewableCoralType.EXPANDED;
++    }
++
+     private final Block deadBlock;
+ 
+     protected CoralFanBlock(final Block deadBlock, final BlockBehaviour.Properties properties) {
+diff --git a/net/minecraft/world/level/block/CoralPlantBlock.java b/net/minecraft/world/level/block/CoralPlantBlock.java
+index 9a17b41db60be75f2d7dce7fb184249061fb0436..1daa9b2fe9d32d7c8da1bcec92dab150a3e5dfd7 100644
+--- a/net/minecraft/world/level/block/CoralPlantBlock.java
++++ b/net/minecraft/world/level/block/CoralPlantBlock.java
+@@ -14,7 +14,14 @@ import net.minecraft.world.level.material.Fluids;
+ import net.minecraft.world.phys.shapes.CollisionContext;
+ import net.minecraft.world.phys.shapes.VoxelShape;
+ 
+-public class CoralPlantBlock extends BaseCoralPlantTypeBlock {
++public class CoralPlantBlock extends BaseCoralPlantTypeBlock implements org.leavesmc.leaves.util.FertilizableCoral {
++    @Override
++    public boolean isEnabled() {
++        var mode = org.leavesmc.leaves.LeavesConfig.modify.renewableCoral;
++        return mode == org.leavesmc.leaves.LeavesConfig.ModifyConfig.RenewableCoralType.EXPANDED
++            || mode == org.leavesmc.leaves.LeavesConfig.ModifyConfig.RenewableCoralType.TRUE;
++    }
++
+     private final Block deadBlock;
+     private static final VoxelShape SHAPE = Block.column(12.0, 0.0, 15.0);
+ 
+diff --git a/net/minecraft/world/level/block/CoralWallFanBlock.java b/net/minecraft/world/level/block/CoralWallFanBlock.java
+index 90d09065fd946ba882cd7421f29ba25b39a4fc22..810c571654c1e398ff3b8c915bea781af2e9ce44 100644
+--- a/net/minecraft/world/level/block/CoralWallFanBlock.java
++++ b/net/minecraft/world/level/block/CoralWallFanBlock.java
+@@ -11,7 +11,13 @@ import net.minecraft.world.level.block.state.BlockBehaviour;
+ import net.minecraft.world.level.block.state.BlockState;
+ import net.minecraft.world.level.material.Fluids;
+ 
+-public class CoralWallFanBlock extends BaseCoralWallFanBlock {
++public class CoralWallFanBlock extends BaseCoralWallFanBlock implements org.leavesmc.leaves.util.FertilizableCoral {
++    @Override
++    public boolean isEnabled() {
++        var mode = org.leavesmc.leaves.LeavesConfig.modify.renewableCoral;
++        return mode == org.leavesmc.leaves.LeavesConfig.ModifyConfig.RenewableCoralType.EXPANDED;
++    }
++
+     private final Block deadBlock;
+ 
+     protected CoralWallFanBlock(final Block deadBlock, final BlockBehaviour.Properties properties) {
