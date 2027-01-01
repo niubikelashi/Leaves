@@ -1,0 +1,26 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: compat-bot <compat-bot@localhost>
+Date: Fri, 1 Jan 2027 17:13:30 +0800
+Subject: [PATCH] Attribute captured piston placements only after plugin
+ approval
+
+---
+ net/minecraft/world/item/ItemStack.java | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/net/minecraft/world/item/ItemStack.java b/net/minecraft/world/item/ItemStack.java
+index 8c173e281e73192c69b7b154031d04dee0effb91..1cb7382d3dd3ae8bd87badc2697bd9cf82cd038b 100644
+--- a/net/minecraft/world/item/ItemStack.java
++++ b/net/minecraft/world/item/ItemStack.java
+@@ -486,6 +486,11 @@ public final class ItemStack implements DataComponentHolder, ItemInstance {
+                         BlockPos newPos = snapshot.getPosition();
+                         net.minecraft.world.level.block.state.BlockState block = level.getBlockState(newPos);
+ 
++                        if ((usedItem == Items.PISTON || usedItem == Items.STICKY_PISTON)
++                            && block.getBlock() instanceof net.minecraft.world.level.block.piston.PistonBaseBlock) {
++                            org.leavesmc.leaves.util.BreakBedrockList.onPlayerPlacePiston(level, player, newPos);
++                        }
++
+                         if (!(block.getBlock() instanceof net.minecraft.world.level.block.BaseEntityBlock)) { // Containers get placed automatically
+                             block.onPlace(level, newPos, oldBlock, true, context);
+                         }
