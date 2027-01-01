@@ -108,6 +108,22 @@ public final class ModHooksProbe extends JavaPlugin implements Listener {
             : events == 1 && state.is(Blocks.GLAZED_TERRACOTTA.pick(DyeColor.WHITE)) && state.getValue(GlazedTerracottaBlock.FACING) == expected,
             mode + " x=" + x + " y=" + y + " cancel=" + cancelled + " events=" + events + " result=" + state);
     }
+    private void side(Direction face, AlternativePlaceType mode) {
+        LeavesConfig.protocol.alternativeBlockPlacement = mode;
+        cancel = false;
+        events = 0;
+        var support = pos.relative(face.getOpposite());
+        level.setBlockAndUpdate(pos, Blocks.AIR.defaultBlockState());
+        level.setBlockAndUpdate(support, Blocks.STONE.defaultBlockState());
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.GLAZED_TERRACOTTA.pick(DyeColor.WHITE)));
+        double x = (face == Direction.EAST ? 1 : 0) + (mode == AlternativePlaceType.NONE ? 0 : 12);
+        var hit = new BlockHitResult(Vec3.atLowerCornerOf(support).add(x, .5, .5), face, support, false);
+        new ServerboundUseItemOnPacket(InteractionHand.MAIN_HAND, hit, ++sequence).handle(player.connection);
+        var state = level.getBlockState(pos);
+        check(events == 1 && state.is(Blocks.GLAZED_TERRACOTTA.pick(DyeColor.WHITE)) && state.getValue(GlazedTerracottaBlock.FACING)
+            == (mode == AlternativePlaceType.NONE ? Direction.NORTH : Direction.EAST), mode + " face=" + face + " x=" + x + " result=" + state);
+        level.setBlockAndUpdate(support, Blocks.AIR.defaultBlockState());
+    }
     private void start() {
         level = ((CraftWorld) Bukkit.getWorlds().getFirst()).getHandle();
         var profile = new GameProfile(UUID.randomUUID(), "ModHooksProbe");
@@ -130,6 +146,18 @@ public final class ModHooksProbe extends JavaPlugin implements Listener {
         click(AlternativePlaceType.CARPET, 12.5, 1, true, null);
         click(AlternativePlaceType.CARPET, 12.5, 8, false, null);
         click(AlternativePlaceType.CARPET, 999999.5, 1, false, null);
+        Bukkit.getScheduler().runTaskLater(this, () -> {
+            player.connection.handleAcceptTeleportPacket(new ServerboundAcceptTeleportationPacket(teleport, 4, 125, 4, 0, 0));
+            player.snapTo(4, 125, 4, 0, 0);
+            player.connection.setClientLoaded(true);
+            for (var mode : AlternativePlaceType.values()) {
+                side(Direction.EAST, mode);
+                side(Direction.WEST, mode);
+            }
+            setupChest();
+        }, 12L);
+    }
+    private void setupChest() {
         LeavesConfig.protocol.alternativeBlockPlacement = AlternativePlaceType.NONE;
         level.setBlockAndUpdate(pos, Blocks.CHEST.defaultBlockState());
         chest = (ChestBlockEntity)level.getBlockEntity(pos);
@@ -276,6 +304,43 @@ public final class ModHooksProbe extends JavaPlugin implements Listener {
     }
     private void finishBot() {
         check(sent.stream().noneMatch(p -> p instanceof UpdateEntityPayload), "bot permission revoked before flush");
+        Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "bot remove PcaBot");
+        sent.clear();
+        var type = net.minecraft.world.level.block.ChestBlock.TYPE;
+        var base = Blocks.CHEST.defaultBlockState().setValue(net.minecraft.world.level.block.ChestBlock.FACING, Direction.NORTH);
+        level.setBlock(pos, base.setValue(type, net.minecraft.world.level.block.state.properties.ChestType.LEFT), 2);
+        level.setBlock(pos.east(), base.setValue(type, net.minecraft.world.level.block.state.properties.ChestType.RIGHT), 2);
+        var other = (ChestBlockEntity)level.getBlockEntity(pos.east());
+        request(new SyncBlockEntityPayload(pos));
+        check(sent.stream().filter(p -> p instanceof UpdateBlockEntityPayload).count() == 2, "double chest initial");
+        sent.clear();
+        other.setItem(0, new ItemStack(Items.DIAMOND));
+        later(() -> {
+            check(sent.stream().anyMatch(p -> p instanceof UpdateBlockEntityPayload u && u.blockPos().equals(pos.east()) && u.tag().toString().contains("diamond")), "double chest other half update");
+            sent.clear();
+            level.setBlockAndUpdate(pos, Blocks.AIR.defaultBlockState());
+            level.setBlockAndUpdate(pos.east(), Blocks.AIR.defaultBlockState());
+            level.setBlockAndUpdate(pos, base);
+            chest = (ChestBlockEntity)level.getBlockEntity(pos);
+            chest.setItem(0, new ItemStack(Items.DIAMOND));
+            later(this::dimension);
+        });
+    }
+    private void dimension() {
+        check(!block(), "new chest at same position requires new request");
+        request(new SyncBlockEntityPayload(pos));
+        check(block(), "replacement chest resubscribed");
+        sent.clear();
+        var nether = level.getServer().getLevel(net.minecraft.world.level.Level.NETHER);
+        check(player.getBukkitEntity().teleport(new org.bukkit.Location(nether.getWorld(), 4, 110, 4)) && player.level() == nether, "leave dimension");
+        later(() -> {
+            check(player.getBukkitEntity().teleport(new org.bukkit.Location(level.getWorld(), 4, 125, 4)) && player.level() == level, "return dimension");
+            chest.setItem(0, new ItemStack(Items.GOLD_INGOT));
+            later(this::stopProbe);
+        });
+    }
+    private void stopProbe() {
+        check(!block(), "returning requires new subscription");
         later(() -> {
             LeavesConfig.protocol.jadeProtocol = false;
             LeavesConfig.protocol.pca.enable = false;
@@ -283,7 +348,6 @@ public final class ModHooksProbe extends JavaPlugin implements Listener {
             request(new ClientHandshakePayload("9"));
             request(new SyncBlockEntityPayload(pos));
             check(!block() && sent.stream().noneMatch(p -> p instanceof ServerHandshakePayload), "disabled again");
-            Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "bot remove PcaBot");
             level.getServer().getPlayerList().remove(player);
             pipe.finishAndReleaseAll();
             finish(null);
