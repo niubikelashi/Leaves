@@ -16,9 +16,7 @@ import org.leavesmc.leaves.command.LeavesSubcommand;
 import org.leavesmc.leaves.command.LeavesSuggestionBuilder;
 import org.leavesmc.leaves.event.bot.BotActionStopEvent;
 
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 
 import static net.kyori.adventure.text.Component.text;
 
@@ -100,19 +98,17 @@ public class BotActionCommand implements LeavesSubcommand {
 
         String index = args[2];
         if (index.equals("all")) {
-            Set<ServerBotAction<?>> forRemoval = new HashSet<>();
-            for (int i = 0; i < bot.getBotActions().size(); i++) {
-                ServerBotAction<?> action = bot.getBotActions().get(i);
+            var actions = bot.getBotActions();
+            for (var action : List.copyOf(actions)) {
+                if (!actions.contains(action)) continue;
                 BotActionStopEvent event = new BotActionStopEvent(
                     bot.getBukkitEntity(), action.getName(), action.getUUID(), BotActionStopEvent.Reason.COMMAND, sender
                 );
                 event.callEvent();
-                if (!event.isCancelled()) {
-                    forRemoval.add(action);
+                if (!event.isCancelled() && actions.remove(action)) {
                     action.stop(bot, BotActionStopEvent.Reason.COMMAND);
                 }
             }
-            bot.getBotActions().removeAll(forRemoval);
             if (bot.getBotActions().isEmpty()) {
                 sender.sendMessage(bot.getScoreboardName() + "'s action list cleared.");
             } else {
@@ -133,8 +129,10 @@ public class BotActionCommand implements LeavesSubcommand {
             );
             event.callEvent();
             if (!event.isCancelled()) {
-                action.stop(bot, BotActionStopEvent.Reason.COMMAND);
-                bot.getBotActions().remove(i);
+                // A synchronous listener may have removed this action or shifted its index.
+                if (bot.getBotActions().remove(action)) {
+                    action.stop(bot, BotActionStopEvent.Reason.COMMAND);
+                }
                 sender.sendMessage(bot.getScoreboardName() + "'s " + action.getName() + " stopped.");
             } else {
                 sender.sendMessage(text("Action stop cancelled", NamedTextColor.RED));
