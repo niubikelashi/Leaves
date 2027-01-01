@@ -31,6 +31,9 @@ public final class HopperProbe extends JavaPlugin implements Listener {
     private Source source;
     private HopperBlockEntity hopper;
     private MinecartHopper cart;
+    private org.bukkit.entity.minecart.StorageMinecart chestCart;
+    private boolean teleported;
+    private org.bukkit.World nether;
 
     private class Source extends BarrelBlockEntity {
         int removed;
@@ -47,6 +50,8 @@ public final class HopperProbe extends JavaPlugin implements Listener {
     @EventHandler public void move(InventoryMoveItemEvent e) {
         moves++;
         switch (mode) {
+            case "split" -> level.setBlockAndUpdate(pos.above(), Blocks.AIR.defaultBlockState());
+            case "teleport" -> teleported = chestCart.teleport(new org.bukkit.Location(nether, 4.5, 120, 4.5));
             case "cancel" -> e.setCancelled(true);
             case "swap" -> e.setItem(new org.bukkit.inventory.ItemStack(Material.DIAMOND, 3));
             case "resize" -> e.setItem(new org.bukkit.inventory.ItemStack(Material.STICK, 1));
@@ -140,6 +145,43 @@ public final class HopperProbe extends JavaPlugin implements Listener {
         LeavesConfig.modify.hopperCounter.enable = false;
         level.paperConfig().hopper.amount = 1;
     }
+    private void invalidation() {
+        var top = pos.above();
+        var side = top.east();
+        level.setBlockAndUpdate(top, Blocks.AIR.defaultBlockState());
+        level.setBlockAndUpdate(side, Blocks.CHEST.defaultBlockState());
+        level.setBlockAndUpdate(top, Blocks.CHEST.defaultBlockState().setValue(ChestBlock.TYPE,
+            net.minecraft.world.level.block.state.properties.ChestType.LEFT));
+        var neighbor = (net.minecraft.world.Container) level.getBlockEntity(side);
+        for (String operation : new String[]{"normal", "split"}) {
+            mode = operation;
+            hopper.clearContent();
+            moves = 0;
+            neighbor.setItem(0, new ItemStack(Items.STICK, 1));
+            HopperBlockEntity.suckInItems(level, hopper);
+            boolean split = operation.equals("split");
+            check(moves == 1 && level.getBlockState(top).isAir() == split && neighbor.getItem(0).getCount() == (split ? 1 : 0)
+                && hopper.getItem(0).getCount() == (split ? 0 : 1), "double chest " + mode + " source=" + neighbor.getItem(0) + " hopper=" + hopper.getItem(0));
+        }
+        neighbor.clearContent();
+        level.setBlockAndUpdate(side, Blocks.AIR.defaultBlockState());
+        hopper.clearContent();
+        nether = Bukkit.getWorlds().stream().filter(w -> w.getEnvironment() == org.bukkit.World.Environment.NETHER).findFirst().orElseThrow();
+        nether.getChunkAt(0, 0);
+        var vehicle = new net.minecraft.world.entity.vehicle.minecart.MinecartChest(EntityTypes.CHEST_MINECART, level);
+        vehicle.setPos(4.5, 121, 4.5);
+        vehicle.setItem(0, new ItemStack(Items.STICK, 1));
+        level.addFreshEntity(vehicle);
+        chestCart = (org.bukkit.entity.minecart.StorageMinecart) vehicle.getBukkitEntity();
+        mode = "teleport";
+        moves = 0;
+        HopperBlockEntity.suckInItems(level, hopper);
+        check(moves == 1 && teleported && vehicle.isRemoved() && chestCart.getWorld() == nether
+            && chestCart.getInventory().contains(Material.STICK, 1) && hopper.isEmpty(),
+            "source cart changed dimension=" + teleported + " old removed=" + vehicle.isRemoved() + " hopper=" + hopper.getItem(0));
+        mode = "";
+        hopper.clearContent();
+    }
     private ItemEntity drop(int size) {
         var item = new ItemEntity(level, 4.5, 121.1, 4.5, new ItemStack(Items.STICK, size));
         level.addFreshEntity(item);
@@ -196,7 +238,7 @@ public final class HopperProbe extends JavaPlugin implements Listener {
         level.getWorld().setChunkForceLoaded(0, 0, true);
         Bukkit.getScheduler().runTaskLater(this, () -> {
             try {
-                place(false); place(true); transfers(); ground();
+                place(false); place(true); transfers(); invalidation(); ground();
                 mergeItems(false, false); mergeItems(true, false); mergeItems(true, true);
                 minecart();
             } catch (Throwable t) { t.printStackTrace(); getLogger().info("PROBE_FINISH FAIL"); }
