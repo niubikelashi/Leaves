@@ -1,0 +1,22 @@
+From 741628e5383b474cc4e3030181c7426247446878 Mon Sep 17 00:00:00 2001
+From: compat-bot <compat-bot@localhost>
+Date: Fri, 1 Jan 2027 18:57:52 +0800
+Subject: [PATCH] Give each destroyed container drop its own mutable item stack
+
+---
+ net/minecraft/world/item/ItemUtils.java | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/net/minecraft/world/item/ItemUtils.java b/net/minecraft/world/item/ItemUtils.java
+index 94825c7a..330c9303 100644
+--- a/net/minecraft/world/item/ItemUtils.java
++++ b/net/minecraft/world/item/ItemUtils.java
+@@ -60,7 +60,7 @@ public class ItemUtils {
+         if (!level.isClientSide()) {
+             // Paper start - call EntityDropItemEvent
+             contents.forEach(stack -> {
+-                ItemEntity droppedItem = new ItemEntity(level, container.getX(), container.getY(), container.getZ(), stack);
++                ItemEntity droppedItem = new ItemEntity(level, container.getX(), container.getY(), container.getZ(), stack.copy());
+                 org.bukkit.event.entity.EntityDropItemEvent event = new org.bukkit.event.entity.EntityDropItemEvent(container.getBukkitEntity(), (org.bukkit.entity.Item) droppedItem.getBukkitEntity());
+                 if (event.callEvent()) {
+                     level.addFreshEntity(droppedItem);
