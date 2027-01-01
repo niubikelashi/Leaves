@@ -1,0 +1,47 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: compat-bot <compat-bot@localhost>
+Date: Fri, 1 Jan 2027 15:19:07 +0800
+Subject: [PATCH] Toggle armor stand arms through the protected manipulation
+ path
+
+---
+ .../world/entity/decoration/ArmorStand.java          | 12 ++++++++++++
+ 1 file changed, 12 insertions(+)
+
+diff --git a/net/minecraft/world/entity/decoration/ArmorStand.java b/net/minecraft/world/entity/decoration/ArmorStand.java
+index 6d75e08a410f7e876722a0a0225c7e814631b47f..f3612930a78aa408274e25c46721217c5afe9d11 100644
+--- a/net/minecraft/world/entity/decoration/ArmorStand.java
++++ b/net/minecraft/world/entity/decoration/ArmorStand.java
+@@ -231,6 +231,10 @@ public class ArmorStand extends LivingEntity {
+         }
+ 
+         EquipmentSlot itemInHandSlot = this.getEquipmentSlotForItem(itemStack);
++        if (org.leavesmc.leaves.LeavesConfig.modify.stickChangeArmorStandArmStatus && itemStack.is(Items.STICK) && player.isShiftKeyDown()) {
++            if (!player.mayBuild() || (this.disabledSlots & (1 << itemInHandSlot.getFilterBit(0))) != 0) return InteractionResult.FAIL;
++            return this.swapItem(player, itemInHandSlot, itemStack, hand, true) ? InteractionResult.SUCCESS_SERVER : InteractionResult.FAIL;
++        }
+         if (itemStack.isEmpty()) {
+             EquipmentSlot clickedSlot = this.getClickedSlot(location);
+             EquipmentSlot targetSlot = this.isDisabled(clickedSlot) ? itemInHandSlot : clickedSlot;
+@@ -279,6 +283,10 @@ public class ArmorStand extends LivingEntity {
+     }
+ 
+     private boolean swapItem(final Player player, final EquipmentSlot slot, final ItemStack playerItemStack, final InteractionHand hand) {
++        return this.swapItem(player, slot, playerItemStack, hand, false);
++    }
++
++    private boolean swapItem(final Player player, final EquipmentSlot slot, final ItemStack playerItemStack, final InteractionHand hand, final boolean toggleArms) {
+         ItemStack itemStack = this.getItemBySlot(slot);
+         if (!itemStack.isEmpty() && (this.disabledSlots & 1 << slot.getFilterBit(8)) != 0) {
+             return false;
+@@ -305,6 +313,10 @@ public class ArmorStand extends LivingEntity {
+         }
+         // CraftBukkit end
+ 
++        if (toggleArms) {
++            this.setShowArms(!this.showArms());
++            return true;
++        }
+         if (player.hasInfiniteMaterials() && itemStack.isEmpty() && !playerItemStack.isEmpty()) {
+             this.setItemSlot(slot, playerItemStack.copyWithCount(1));
+             return true;
