@@ -1,0 +1,23 @@
+From 47a750821295de19b69c857f652ef9f0e4a42c0e Mon Sep 17 00:00:00 2001
+From: compat-bot <compat-bot@localhost>
+Date: Fri, 1 Jan 2027 18:39:14 +0800
+Subject: [PATCH] Restore optional fishing loot stream without bypassing events
+
+---
+ net/minecraft/world/entity/projectile/FishingHook.java | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/net/minecraft/world/entity/projectile/FishingHook.java b/net/minecraft/world/entity/projectile/FishingHook.java
+index b4649b1..78489ab 100644
+--- a/net/minecraft/world/entity/projectile/FishingHook.java
++++ b/net/minecraft/world/entity/projectile/FishingHook.java
+@@ -523,7 +523,8 @@ public class FishingHook extends Projectile {
+                     .withLuck(this.luck + owner.getLuck())
+                     .create(LootContextParamSets.FISHING);
+                 LootTable lootTable = this.level().getServer().reloadableRegistries().getLootTable(BuiltInLootTables.FISHING);
+-                List<ItemStack> items = lootTable.getRandomItems(params);
++                List<ItemStack> items = org.leavesmc.leaves.LeavesConfig.modify.oldMC.rngFishing
++                    ? lootTable.getRandomItems(params, this.random) : lootTable.getRandomItems(params);
+                 CriteriaTriggers.FISHING_ROD_HOOKED.trigger((ServerPlayer)owner, rod, this, items);
+ 
+                 for (ItemStack itemStack : items) {
