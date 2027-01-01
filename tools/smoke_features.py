@@ -35,7 +35,7 @@ def install_probe(work: Path, name: str) -> None:
 
 
 def run_case(jar: Path, case: str) -> None:
-    if case not in ('wire', 'bot'):
+    if case not in ('wire', 'bot', 'resident'):
         raise ValueError(case)
     work = Path(tempfile.mkdtemp(prefix='leaves-' + case + '-', dir=BASE)).resolve()
     print(work, hashlib.sha256(jar.read_bytes()).hexdigest(), flush=True)
@@ -48,10 +48,22 @@ def run_case(jar: Path, case: str) -> None:
             '-Dhttps.proxyHost=127.0.0.1', '-Dhttps.proxyPort=1', '-Dstdout.encoding=UTF-8']
     subprocess.run([*java, '-Dpaperclip.patchonly=true', '-jar', 'server.jar'], cwd=work, check=True, timeout=120)
     install_probe(work, 'WireProbe' if case == 'wire' else 'BotProbe')
+    if case == 'resident':
+        for phase, enabled, resident in [('save', True, True), ('disabled', False, True), ('resume', True, True), ('empty', True, False), ('empty', True, True)]:
+            config = work / 'leaves.yml'
+            config.write_text(f'settings:\n  modify:\n    fakeplayer:\n      enable: {str(enabled).lower()}\n      resident-fakeplayer: {str(resident).lower()}\n      limit: 1\n')
+            run_server(work, java, phase + str(int(resident)))
+            assert ('      enable: ' + str(enabled).lower()) in config.read_text(encoding='utf-8')
+            assert not list((work / 'world/playerdata').glob('*.dat'))
+    else:
+        run_server(work, java, '')
+
+
+def run_server(work, java, phase):
     with socket.socket() as probe:
         probe.bind(('127.0.0.1', 0))
         port = probe.getsockname()[1]
-    log = work / 'probe.log'
+    log = work / ('probe' + phase + '.log')
     command = [*java, '-jar', 'server.jar', '--nogui', '--host', '127.0.0.1', '--port', str(port)]
     with subprocess.Popen(command, cwd=work, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as proc:
         timer = threading.Timer(240, proc.kill)
@@ -63,7 +75,7 @@ def run_case(jar: Path, case: str) -> None:
                     if b'PROBE_' in line or b'ERROR' in line:
                         print(line.decode('utf-8', errors='replace').strip(), flush=True)
                     if b'Done (' in line:
-                        proc.stdin.write(b'probe\n')
+                        proc.stdin.write(('probe ' + phase + '\n').encode())
                         proc.stdin.flush()
                     if b'PROBE_FINISH' in line or b'Unknown or incomplete command' in line:
                         proc.stdin.write(b'stop\n')
@@ -80,8 +92,8 @@ def run_case(jar: Path, case: str) -> None:
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('case', choices=['wire', 'bot', 'all'])
+    parser.add_argument('case', choices=['wire', 'bot', 'resident', 'all'])
     parser.add_argument('--jar', type=Path, default=SERVER / 'build/libs/leaves-leavesclip-26.4.1-R0.1-SNAPSHOT.jar')
     args = parser.parse_args()
-    for case in (('wire', 'bot') if args.case == 'all' else (args.case,)):
+    for case in (('wire', 'bot', 'resident') if args.case == 'all' else (args.case,)):
         run_case(args.jar, case)
