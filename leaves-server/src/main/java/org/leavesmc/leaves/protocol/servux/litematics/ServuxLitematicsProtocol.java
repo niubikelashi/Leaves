@@ -355,7 +355,7 @@ public class ServuxLitematicsProtocol implements LeavesProtocol {
                         payload.chunkPos = buf.readChunkPos();
                         payload.nbt = buf.readNbt();
                     }
-                    case PACKET_C2S_NBT_RESPONSE_DATA, PACKET_S2C_NBT_RESPONSE_DATA -> payload.buffer = new FriendlyByteBuf(buf.readBytes(buf.readableBytes()));
+                    case PACKET_C2S_NBT_RESPONSE_DATA, PACKET_S2C_NBT_RESPONSE_DATA -> payload.buffer = new FriendlyByteBuf(buf.readSlice(buf.readableBytes()));
                     case PACKET_C2S_METADATA_REQUEST, PACKET_S2C_METADATA -> payload.nbt = buf.readNbt();
                 }
                 return payload;
