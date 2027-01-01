@@ -1,0 +1,66 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: compat-bot <compat-bot@localhost>
+Date: Fri, 1 Jan 2027 15:19:07 +0800
+Subject: [PATCH] Apply configured zero-damage projectile knockback through
+ normal damage and shield events
+
+---
+ net/minecraft/world/entity/LivingEntity.java | 17 ++++++++++++-----
+ 1 file changed, 12 insertions(+), 5 deletions(-)
+
+diff --git a/net/minecraft/world/entity/LivingEntity.java b/net/minecraft/world/entity/LivingEntity.java
+index eea6f421abdf7d0a24b7c859b56d4f886a86f365..5ed4d55092d548860afb2b63dec191b2d2e475f7 100644
+--- a/net/minecraft/world/entity/LivingEntity.java
++++ b/net/minecraft/world/entity/LivingEntity.java
+@@ -1516,7 +1516,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+             if (!this.actuallyHurt(level, source, (float)event.getFinalDamage(), event)) { // Paper - fix invulnerability reduction in EntityDamageEvent - no longer subtract lastHurt, that is part of the damage event calc now
+                 return false;
+             }
+-            if (this instanceof ServerPlayer && event.getDamage() == 0 && originalDamage == 0 && (source.getWeaponItem() == null || !source.getWeaponItem().is(ItemTags.KNOCKS_BACK_PLAYERS_EVEN_WITH_ZERO_DAMAGE))) return false; // Paper - revert to vanilla damage - players are not affected by damage that is 0 - skip damage if the vanilla damage is 0 and was not modified by plugins in the event.
++            if (this instanceof ServerPlayer && event.getDamage() == 0 && originalDamage == 0 && !this.leavesKnocksBackAtZero(source)) return false; // Paper - revert to vanilla damage - players are not affected by damage that is 0 - skip damage if the vanilla damage is 0 and was not modified by plugins in the event.
+             // CraftBukkit end
+             this.lastHurt = damage;
+             tookFullDamage = false;
+@@ -1529,7 +1529,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+             if (!this.actuallyHurt(level, source, (float)event.getFinalDamage(), event)) {
+                 return false;
+             }
+-            if (this instanceof ServerPlayer && event.getDamage() == 0 && originalDamage == 0 && (source.getWeaponItem() == null || !source.getWeaponItem().is(ItemTags.KNOCKS_BACK_PLAYERS_EVEN_WITH_ZERO_DAMAGE))) return false; // Paper - revert to vanilla damage - players are not affected by damage that is 0 - skip damage if the vanilla damage is 0 and was not modified by plugins in the event.
++            if (this instanceof ServerPlayer && event.getDamage() == 0 && originalDamage == 0 && !this.leavesKnocksBackAtZero(source)) return false; // Paper - revert to vanilla damage - players are not affected by damage that is 0 - skip damage if the vanilla damage is 0 and was not modified by plugins in the event.
+             this.lastHurt = damage;
+             this.damageCooldownTime = this.invulnerableDuration; // CraftBukkit - restore use of maxNoDamageTicks
+             // this.actuallyHurt(level, source, damage);
+@@ -1593,6 +1593,14 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+         return success;
+     }
+ 
++    private boolean leavesKnocksBackAtZero(final DamageSource source) {
++        ItemStack weapon = source.getWeaponItem();
++        if (weapon != null && weapon.is(ItemTags.KNOCKS_BACK_PLAYERS_EVEN_WITH_ZERO_DAMAGE)) return true;
++        return this instanceof ServerPlayer && org.leavesmc.leaves.LeavesConfig.modify.snowballAndEggCanKnockback
++            && (source.getDirectEntity() instanceof net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownEgg
++                || source.getDirectEntity() instanceof net.minecraft.world.entity.projectile.throwableitemprojectile.Snowball);
++    }
++
+     public void dealDefaultKnockback(final DamageSource source, final float damage, final boolean blocked) {
+         double xd = 0.0;
+         double zd = 0.0;
+@@ -1649,8 +1657,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+                 }
+ 
+                 if (damage <= 0.0F) {
+-                    ItemStack weapon = source.getWeaponItem();
+-                    return weapon != null && weapon.is(ItemTags.KNOCKS_BACK_PLAYERS_EVEN_WITH_ZERO_DAMAGE)
++                    return this.leavesKnocksBackAtZero(source)
+                         ? blocksAttacks.resolveBlockedDamage(source, 1.0F, angle).map(var0 -> 0.0F)
+                         : Optional.empty();
+                 }
+@@ -1673,7 +1680,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+     // Paper start - copied from above split by relevant part
+     public boolean canBlockAttack(DamageSource source, float damage) {
+         if (damage <= 0.0F) {
+-            if (source.getWeaponItem() == null || !source.getWeaponItem().is(ItemTags.KNOCKS_BACK_PLAYERS_EVEN_WITH_ZERO_DAMAGE)) return false;
++            if (!this.leavesKnocksBackAtZero(source)) return false;
+         }
+ 
+         ItemStack blockingWith = this.getItemBlockingWith();
