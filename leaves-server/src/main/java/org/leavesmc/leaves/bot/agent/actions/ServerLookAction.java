@@ -100,6 +100,7 @@ public class ServerLookAction extends ServerBotAction<ServerLookAction> {
         }
         try {
             Vector vector = result.readVectorYZ(Double.parseDouble(nameOrX));
+            vector.checkFinite();
             this.setPos(vector);
         } catch (Exception e) {
             throw new IllegalArgumentException("Invalid vector");
