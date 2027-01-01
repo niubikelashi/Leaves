@@ -24,6 +24,33 @@ diff --git a/net/minecraft/world/entity/LivingEntity.java b/net/minecraft/world/
                  itemStack.shrink(1);
              }
              // Paper start - fix NPE when pre-cancelled EntityResurrectEvent is uncancelled
+@@ -1924,7 +1925,7 @@
+                 // Paper end
+ 
+                 if (sourceEntity == null || sourceEntity.killedEntity(serverLevel, this, source)) {
+-                    this.gameEvent(GameEvent.ENTITY_DIE);
++                    this.leavesDeathEvent(deathEvent.getRewardExp());
+                     this.postDeathEventTasks.forEach(Runnable::run); // Paper
+                     this.createWitherRose(killer);
+                 }
+@@ -1937,6 +1938,17 @@
+         }
+     }
+ 
++    // Only this synchronous dispatch owns the event reward, never subsequent signals (e.g. dragon death animation).
++    protected final void leavesDeathEvent(int reward) {
++        Integer previous = this.leavesDeathReward;
++        this.leavesDeathReward = reward;
++        try {
++            this.gameEvent(GameEvent.ENTITY_DIE);
++        } finally {
++            this.leavesDeathReward = previous;
++        }
++    }
++
+     protected void handleKillingBlow() {
+         this.dead = true;
+     }
 diff --git a/net/minecraft/world/level/block/entity/SculkCatalystBlockEntity.java b/net/minecraft/world/level/block/entity/SculkCatalystBlockEntity.java
 --- a/net/minecraft/world/level/block/entity/SculkCatalystBlockEntity.java
 +++ b/net/minecraft/world/level/block/entity/SculkCatalystBlockEntity.java
@@ -40,6 +67,15 @@ diff --git a/net/minecraft/world/level/block/entity/SculkCatalystBlockEntity.jav
 diff --git a/net/minecraft/server/level/ServerPlayer.java b/net/minecraft/server/level/ServerPlayer.java
 --- a/net/minecraft/server/level/ServerPlayer.java
 +++ b/net/minecraft/server/level/ServerPlayer.java
+@@ -1248,7 +1248,7 @@
+             }
+             return;
+         }
+-        this.gameEvent(GameEvent.ENTITY_DIE); // moved from the top of this method
++        this.leavesDeathEvent(event.getRewardExp());
+         // Paper end
+ 
+         // SPIGOT-943 - only call if they have an inventory open
 @@ -1282,7 +1282,11 @@
          }
  
