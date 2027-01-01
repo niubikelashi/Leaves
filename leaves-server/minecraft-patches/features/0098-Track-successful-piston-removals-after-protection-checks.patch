@@ -1,0 +1,57 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: compat-bot <compat-bot@localhost>
+Date: Fri, 1 Jan 2027 17:13:30 +0800
+Subject: [PATCH] Track successful piston removals after protection checks
+
+---
+ .../world/level/block/piston/PistonBaseBlock.java | 15 +++++++++++++--
+ 1 file changed, 13 insertions(+), 2 deletions(-)
+
+diff --git a/net/minecraft/world/level/block/piston/PistonBaseBlock.java b/net/minecraft/world/level/block/piston/PistonBaseBlock.java
+index 5c950a49804639f40dd5f544be3b79d9e9f42625..32eabcb53de8820918bfff90a4526522719ed8c4 100644
+--- a/net/minecraft/world/level/block/piston/PistonBaseBlock.java
++++ b/net/minecraft/world/level/block/piston/PistonBaseBlock.java
+@@ -64,6 +64,9 @@ public class PistonBaseBlock extends DirectionalBlock {
+     @Override
+     public void setPlacedBy(final Level level, final BlockPos pos, final BlockState state, final @Nullable LivingEntity by, final ItemStack itemStack) {
+         if (!level.isClientSide()) {
++            if (!level.captureBlockStates && by instanceof net.minecraft.world.entity.player.Player player) {
++                org.leavesmc.leaves.util.BreakBedrockList.onPlayerPlacePiston(level, player, pos);
++            }
+             this.checkIfExtend(level, pos, state);
+         }
+     }
+@@ -91,7 +94,15 @@ public class PistonBaseBlock extends DirectionalBlock {
+         return this.defaultBlockState().setValue(FACING, context.getNearestLookingDirection().getOpposite()).setValue(EXTENDED, false);
+     }
+ 
++    private static void removePistonHead(final Level level, final BlockPos headPos) {
++        boolean track = org.leavesmc.leaves.LeavesConfig.modify.bedrockBreakList && level.getBlockState(headPos).is(Blocks.BEDROCK);
++        if (level.removeBlock(headPos, false) && track && !level.getBlockState(headPos).is(Blocks.BEDROCK)) {
++            org.leavesmc.leaves.util.BreakBedrockList.onPistonBreakBedrock(level, headPos);
++        }
++    }
++
+     private void checkIfExtend(final Level level, final BlockPos pos, final BlockState state) {
++        if (org.leavesmc.leaves.command.leaves.subcommands.BlockUpdateCommand.isNoBlockUpdate()) return;
+         Direction direction = state.getValue(FACING);
+         boolean extend = this.getNeighborSignal(level, pos, direction);
+         if (extend && !state.getValue(EXTENDED)) {
+@@ -217,7 +228,7 @@ public class PistonBaseBlock extends DirectionalBlock {
+                             }
+                         }
+                         // Paper end - Fix sticky pistons and BlockPistonRetractEvent
+-                        level.removeBlock(pos.relative(direction), false);
++                        removePistonHead(level, pos.relative(direction));
+                     } else {
+                         this.moveBlocks(level, pos, direction, false);
+                     }
+@@ -226,7 +237,7 @@ public class PistonBaseBlock extends DirectionalBlock {
+                 // Paper start - Protect Bedrock and End Portal/Frames from being destroyed; fix headless pistons breaking blocks
+                 BlockPos headPos = pos.relative(direction);
+                 if (io.papermc.paper.configuration.GlobalConfiguration.get().unsupportedSettings.allowPermanentBlockBreakExploits || level.getBlockState(headPos) == Blocks.PISTON_HEAD.defaultBlockState().setValue(FACING, direction)) { // double check to make sure we're not a headless piston
+-                    level.removeBlock(headPos, false);
++                    removePistonHead(level, headPos);
+                 } else {
+                     ((ServerLevel) level).getChunkSource().blockChanged(headPos); // ... fix client desync
+                 }
