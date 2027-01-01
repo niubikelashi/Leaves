@@ -1,0 +1,39 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: compat-bot <compat-bot@localhost>
+Date: Fri, 1 Jan 2027 16:31:15 +0800
+Subject: [PATCH] Stop cancelled portal exits before moving riders or issuing
+ arrival tickets
+
+---
+ net/minecraft/world/entity/Entity.java | 18 ++++++++----------
+ 1 file changed, 8 insertions(+), 10 deletions(-)
+
+diff --git a/net/minecraft/world/entity/Entity.java b/net/minecraft/world/entity/Entity.java
+index cb81fec19a2220ff5d28dbc81d4bdcc92ed8a21b..984b15ca104cf603000f13b0b7be392c506076da 100644
+--- a/net/minecraft/world/entity/Entity.java
++++ b/net/minecraft/world/entity/Entity.java
+@@ -4266,16 +4266,14 @@ public abstract class Entity
+                 event.callEvent();
+ 
+                 // Only change the target if actually needed, since we reset relative flags
+-                if (event.isCancelled() || !to.equals(event.getTo()) || !after.equals(event.getAfter())) {
+-                    if (event.isCancelled() || event.getTo() == null) {
+-                        org.bukkit.World toWorld = to.getWorld();
+-                        to = event.getFrom().clone();
+-                        to.setWorld(toWorld); // cancelling doesn't cancel the teleport just the position/velocity (old quirk)
+-                        velocity = org.bukkit.craftbukkit.util.CraftVector.toVec3(event.getBefore());
+-                    } else {
+-                        to = event.getTo().clone();
+-                        velocity = org.bukkit.craftbukkit.util.CraftVector.toVec3(event.getAfter());
+-                    }
++                if (event.isCancelled() || event.getTo() == null) {
++                    // Leaves - stay at the entrance, before ejecting riders or running arrival hooks.
++                    if (!this.isRemoved()) this.setDeltaMovement(Vec3.ZERO);
++                    return null;
++                }
++                if (!to.equals(event.getTo()) || !after.equals(event.getAfter())) {
++                    to = event.getTo().clone();
++                    velocity = org.bukkit.craftbukkit.util.CraftVector.toVec3(event.getAfter());
+                     transition = transition.withChangedLocation(to).withRelatives(Set.of()).withVelocity(velocity);
+                 }
+             }
