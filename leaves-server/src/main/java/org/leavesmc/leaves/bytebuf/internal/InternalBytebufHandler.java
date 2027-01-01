@@ -40,6 +40,13 @@ public class InternalBytebufHandler {
             channel.pipeline().addBefore("packet_handler", PacketHandler.handlerName, new PacketHandler(channel)));
     }
 
+    public static void enterConfiguration(Connection connection) {
+        if (connection.channel == null) return;
+        if (connection.channel.pipeline().get(PacketHandler.handlerName) instanceof PacketHandler handler) {
+            handler.audienceHolder.setPlayer(null);
+        }
+    }
+
     public static void updatePlayer(ServerPlayer player) {
         if (player.connection.connection.channel == null) return;
         try {
