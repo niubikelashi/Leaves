@@ -172,7 +172,7 @@ public class BotActionsProbe extends JavaPlugin implements Listener {
         after(3, () -> {
             start("sneak"); start("move forward"); start("swim");
             var survivor = bot.getBotActions().get(2);
-            duringStop = () -> action("stop 0");
+            duringStop = () -> api.stopAction(0);
             action("stop 1");
             check(duringStop == null && size() == 1 && bot.getBotActions().getFirst() == survivor, "stop by identity after listener removed earlier action");
             reset(0);
