@@ -41,7 +41,8 @@ public class ServuxEntityDataProtocol implements LeavesProtocol {
 
     @ProtocolHandler.PlayerLeave
     public static void onPlayerLeave(ServerPlayer player) {
-        readingSessionKeys.remove(player.getUUID());
+        Long key = readingSessionKeys.remove(player.getUUID());
+        if (key != null) PacketSplitter.discard(key);
     }
 
     @ProtocolHandler.PayloadReceiver(payload = EntityDataPayload.class)
@@ -65,6 +66,7 @@ public class ServuxEntityDataProtocol implements LeavesProtocol {
 
                 if (fullPacket != null) {
                     readingSessionKeys.remove(uuid);
+                    fullPacket.release(); // No consumer yet; the splitter transferred ownership.
                     LeavesLogger.LOGGER.warn("ServuxEntityDataProtocol,PACKET_C2S_NBT_RESPONSE_DATA NOT Implemented!");
                 }
             }
@@ -219,7 +221,7 @@ public class ServuxEntityDataProtocol implements LeavesProtocol {
                         }
                     }
                     case PACKET_S2C_NBT_RESPONSE_DATA, PACKET_C2S_NBT_RESPONSE_DATA -> {
-                        payload.buffer = new FriendlyByteBuf(buf.readBytes(buf.readableBytes()));
+                        payload.buffer = new FriendlyByteBuf(buf.readSlice(buf.readableBytes()));
                         payload.nbt = new CompoundTag();
                     }
                     case PACKET_C2S_METADATA_REQUEST, PACKET_S2C_METADATA -> {
