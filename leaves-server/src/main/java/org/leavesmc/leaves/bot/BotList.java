@@ -67,14 +67,35 @@ public class BotList {
         INSTANCE = this;
     }
 
+    private long generation;
+
+    long generation() {
+        return this.generation;
+    }
+
+    public void disable() {
+        ++this.generation;
+        this.removeAll();
+    }
+
+    private static boolean authorized(BotCreateState state) {
+        if (state.createReason() != BotCreateEvent.CreateReason.COMMAND) return true;
+        CommandSender sender = state.creator();
+        if (sender instanceof org.bukkit.entity.Player player && Bukkit.getPlayer(player.getUniqueId()) != player) return false;
+        return sender != null && sender.hasPermission("bukkit.command.bot");
+    }
+
     public ServerBot createNewBot(BotCreateState state) {
+        long request = this.generation;
+        if (!authorized(state) || !state.location().isWorldLoaded()) return null;
         BotCreateEvent event = new BotCreateEvent(state.name(), state.skinName(), state.location(), state.createReason(), state.creator());
         event.setCancelled(!BotUtil.isCreateLegal(state.name()));
         this.server.server.getPluginManager().callEvent(event);
 
-        if (event.isCancelled() || !BotUtil.isCreateLegal(state.name()) || getBot(BotUtil.getBotUUID(state)) != null) return null;
+        if (request != this.generation || !authorized(state) || event.isCancelled() || !BotUtil.isCreateLegal(state.name()) || getBot(BotUtil.getBotUUID(state)) != null) return null;
 
         Location location = event.getCreateLocation();
+        if (!location.isWorldLoaded()) return null;
         ServerLevel world = ((CraftWorld) location.getWorld()).getHandle();
 
         GameProfile profile = createCustomGameProfile(BotUtil.getBotUUID(state), state.name(), state.skin());
