@@ -1,0 +1,30 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: compat-bot <compat-bot@localhost>
+Date: Fri, 1 Jan 2027 17:13:16 +0800
+Subject: [PATCH] Notify legacy signal removals without changing container
+ lifecycle
+
+---
+ net/minecraft/world/level/chunk/LevelChunk.java | 9 ++++++++-
+ 1 file changed, 8 insertions(+), 1 deletion(-)
+
+diff --git a/net/minecraft/world/level/chunk/LevelChunk.java b/net/minecraft/world/level/chunk/LevelChunk.java
+index 9dde73e969543df9eeccbfa6f46d76c133b2f534..9d87f14606f023bfb075e55c1ff6da9e80e55438 100644
+--- a/net/minecraft/world/level/chunk/LevelChunk.java
++++ b/net/minecraft/world/level/chunk/LevelChunk.java
+@@ -401,7 +401,14 @@ public class LevelChunk extends ChunkAccess implements DebugValueSource, ca.spot
+ 
+         if ((blockChanged || newBlock instanceof BaseRailBlock)
+             && this.level instanceof ServerLevel serverLevel
+-            && ((flags & Block.UPDATE_NEIGHBORS) != 0 || movedByPiston)) {
++            && ((flags & Block.UPDATE_NEIGHBORS) != 0 || movedByPiston
++                || (org.leavesmc.leaves.LeavesConfig.modify.oldMC.updater.oldBlockRemoveBehaviour
++                    && !org.leavesmc.leaves.command.leaves.subcommands.BlockUpdateCommand.isNoBlockUpdate()
++                    && sideEffects && (flags & Block.UPDATE_SKIP_ON_PLACE) == 0
++                    && !this.level.captureBlockStates && !oldState.hasBlockEntity()
++                    && (oldState.getBlock() instanceof net.minecraft.world.level.block.LeverBlock
++                        || oldState.getBlock() instanceof net.minecraft.world.level.block.ButtonBlock
++                        || oldState.getBlock() instanceof net.minecraft.world.level.block.BasePressurePlateBlock)))) {
+             oldState.affectNeighborsAfterRemoval(serverLevel, pos, movedByPiston);
+         }
+ 
