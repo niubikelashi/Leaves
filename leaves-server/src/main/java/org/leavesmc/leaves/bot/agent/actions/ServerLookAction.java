@@ -93,13 +93,21 @@ public class ServerLookAction extends ServerBotAction<ServerLookAction> {
     @Override
     public void loadCommand(ServerPlayer player, @NotNull CommandArgumentResult result) {
         String nameOrX = result.readString(player.getScoreboardName());
-        ServerPlayer player1 = player.level().getServer().getPlayerList().getPlayerByName(nameOrX);
-        if (player1 != null) {
-            this.setTarget(player1);
+        Double y = result.read(Double.class);
+        Double z = result.read(Double.class);
+        if (y == null && z == null) {
+            ServerPlayer target = player.level().getServer().getPlayerList().getPlayerByName(nameOrX);
+            if (target == null) {
+                throw new IllegalArgumentException("Invalid player");
+            }
+            this.setTarget(target);
             return;
         }
+        if (y == null || z == null) {
+            throw new IllegalArgumentException("Expected three coordinates");
+        }
         try {
-            Vector vector = result.readVectorYZ(Double.parseDouble(nameOrX));
+            Vector vector = new Vector(Double.parseDouble(nameOrX), y, z);
             vector.checkFinite();
             this.setPos(vector);
         } catch (Exception e) {
