@@ -1,0 +1,32 @@
+From a3e2a3529cf7549df66546ea8d6d83d386c03f22 Mon Sep 17 00:00:00 2001
+From: compat-bot <compat-bot@localhost>
+Date: Fri, 1 Jan 2027 18:39:15 +0800
+Subject: [PATCH] Guard expanded shulker merges against stale targets and
+ negative transfers
+
+---
+ net/minecraft/world/entity/item/ItemEntity.java | 11 ++++++++++-
+ 1 file changed, 10 insertions(+), 1 deletion(-)
+
+diff --git a/net/minecraft/world/entity/item/ItemEntity.java b/net/minecraft/world/entity/item/ItemEntity.java
+index 0553367..7709e69 100644
+--- a/net/minecraft/world/entity/item/ItemEntity.java
++++ b/net/minecraft/world/entity/item/ItemEntity.java
+@@ -320,7 +320,16 @@ public class ItemEntity extends Entity implements TraceableEntity {
+             return;
+         }
+         // CraftBukkit end
+-        merge(toItem, toStack, fromStack);
++        if (toStack.getItem() instanceof net.minecraft.world.item.BlockItem block
++            && block.getBlock() instanceof net.minecraft.world.level.block.ShulkerBoxBlock
++            && org.leavesmc.leaves.LeavesConfig.modify.shulkerBox.stackableShulkerBoxes > 1) {
++            if (!toItem.isAlive() || !fromItem.isAlive() || toStack != toItem.getItem() || fromStack != fromItem.getItem()
++                || toStack.isEmpty() || fromStack.isEmpty() || !Objects.equals(toItem.target, fromItem.target)
++                || !areMergable(toStack, fromStack)) return;
++            toItem.setItem(merge(toStack, fromStack, toStack.getMaxStackSize()));
++        } else {
++            merge(toItem, toStack, fromStack);
++        }
+         toItem.pickupDelay = Math.max(toItem.pickupDelay, fromItem.pickupDelay);
+         toItem.age = Math.min(toItem.age, fromItem.age);
+         if (fromStack.isEmpty()) {
