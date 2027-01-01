@@ -35,7 +35,7 @@ def install_probe(work: Path, name: str) -> None:
 
 
 def run_case(jar: Path, case: str) -> None:
-    if case not in ('wire', 'bot', 'resident', 'lifecycle', 'storage', 'archive', 'gameplay', 'events', 'protocol', 'modhooks', 'replay', 'renewables', 'interactions', 'hopper', 'motion', 'portal', 'redstone', 'mobility'):
+    if case not in ('wire', 'bot', 'resident', 'lifecycle', 'storage', 'archive', 'gameplay', 'events', 'protocol', 'modhooks', 'replay', 'renewables', 'interactions', 'hopper', 'motion', 'portal', 'redstone', 'mobility', 'rules'):
         raise ValueError(case)
     work = Path(tempfile.mkdtemp(prefix='leaves-' + case + '-', dir=BASE)).resolve()
     print(work, hashlib.sha256(jar.read_bytes()).hexdigest(), flush=True)
@@ -47,8 +47,19 @@ def run_case(jar: Path, case: str) -> None:
     java = [JAVA / 'java', '-Xms512M', '-Xmx2G', '-Dterminal.jline=false', '-Dterminal.ansi=false',
             '-Dhttps.proxyHost=127.0.0.1', '-Dhttps.proxyPort=1', '-Dstdout.encoding=UTF-8']
     subprocess.run([*java, '-Dpaperclip.patchonly=true', '-jar', 'server.jar'], cwd=work, check=True, timeout=120)
-    install_probe(work, {'mobility': 'MobilityProbe', 'redstone': 'RedstoneProbe', 'portal': 'PortalProbe', 'motion': 'MotionProbe', 'hopper': 'HopperProbe', 'interactions': 'InteractionsProbe', 'renewables': 'RenewablesProbe', 'replay': 'ReplayProbe', 'modhooks': 'ModHooksProbe', 'protocol': 'ProtocolProbe', 'events': 'EventProbe', 'gameplay': 'GameplayProbe', 'wire': 'WireProbe', 'lifecycle': 'BotLifecycleProbe', 'storage': 'BotStorageProbe'}.get(case, 'BotProbe'))
-    if case == 'archive':
+    install_probe(work, {'mobility': 'MobilityProbe', 'rules': 'RulesProbe', 'redstone': 'RedstoneProbe', 'portal': 'PortalProbe', 'motion': 'MotionProbe', 'hopper': 'HopperProbe', 'interactions': 'InteractionsProbe', 'renewables': 'RenewablesProbe', 'replay': 'ReplayProbe', 'modhooks': 'ModHooksProbe', 'protocol': 'ProtocolProbe', 'events': 'EventProbe', 'gameplay': 'GameplayProbe', 'wire': 'WireProbe', 'lifecycle': 'BotLifecycleProbe', 'storage': 'BotStorageProbe'}.get(case, 'BotProbe'))
+    if case == 'rules':
+        (work / 'config').mkdir(exist_ok=True)
+        for mode in ('false', 'true'):
+            (work / 'leaves.yml').write_text(f'settings:\n  modify:\n    mc-technical-survival-mode: {mode}\n')
+            (work / 'config/paper-global.yml').write_text(
+                '_version: 32\nunsupported-settings:\n  allow-piston-duplication: false\n'
+                '  skip-tripwire-hook-placement-validation: false\npacket-limiter:\n  all-packets:\n    action: KICK\n    interval: 7.0\n    max-packet-rate: 432.0\n')
+            run_server(work, java, mode)
+    elif case == 'wire':
+        (work / 'leaves.yml').write_text('settings:\n  modify:\n    mc-technical-survival-mode: false\n')
+        run_server(work, java, '')
+    elif case == 'archive':
         (work / 'leaves.yml').write_text('settings:\n  modify:\n    fakeplayer:\n      manual-save-and-load: true\n      resident-fakeplayer: true\n')
         run_server(work, java, 'archive')
     elif case == 'storage':
@@ -115,8 +126,8 @@ def run_server(work, java, phase):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('case', choices=['wire', 'bot', 'resident', 'lifecycle', 'storage', 'archive', 'gameplay', 'events', 'protocol', 'modhooks', 'replay', 'renewables', 'interactions', 'hopper', 'motion', 'portal', 'redstone', 'mobility', 'all'])
+    parser.add_argument('case', choices=['wire', 'bot', 'resident', 'lifecycle', 'storage', 'archive', 'gameplay', 'events', 'protocol', 'modhooks', 'replay', 'renewables', 'interactions', 'hopper', 'motion', 'portal', 'redstone', 'mobility', 'rules', 'all'])
     parser.add_argument('--jar', type=Path, default=SERVER / 'build/libs/leaves-leavesclip-26.4.1-R0.1-SNAPSHOT.jar')
     args = parser.parse_args()
-    for case in (('wire', 'bot', 'resident', 'lifecycle', 'storage', 'archive', 'gameplay', 'events', 'protocol', 'modhooks', 'replay', 'renewables', 'interactions', 'hopper', 'motion', 'portal', 'redstone', 'mobility') if args.case == 'all' else (args.case,)):
+    for case in (('wire', 'bot', 'resident', 'lifecycle', 'storage', 'archive', 'gameplay', 'events', 'protocol', 'modhooks', 'replay', 'renewables', 'interactions', 'hopper', 'motion', 'portal', 'redstone', 'mobility', 'rules') if args.case == 'all' else (args.case,)):
         run_case(args.jar, case)
