@@ -1,0 +1,63 @@
+From 0f6a836d9cbed9003b3c4ca132cd9a8f8dd2cedb Mon Sep 17 00:00:00 2001
+From: compat-bot <compat-bot@localhost>
+Date: Fri, 1 Jan 2027 18:11:05 +0800
+Subject: [PATCH 118/122] Commit legacy captain rewards only after death
+ outside any local raid
+
+---
+ net/minecraft/world/entity/raid/Raider.java | 36 +++++++++++++++------
+ 1 file changed, 26 insertions(+), 10 deletions(-)
+
+diff --git a/net/minecraft/world/entity/raid/Raider.java b/net/minecraft/world/entity/raid/Raider.java
+index d1c1beb..7674bc4 100644
+--- a/net/minecraft/world/entity/raid/Raider.java
++++ b/net/minecraft/world/entity/raid/Raider.java
+@@ -128,22 +128,38 @@ public abstract class Raider extends PatrollingMonster {
+                 }
+ 
+                 raidWhenKilled.removeFromRaid(serverLevel, this, false);
+-            } else if (org.leavesmc.leaves.LeavesConfig.modify.oldMC.oldRaidBehavior && this.isCaptain()
+-                && serverLevel.getGameRules().get(net.minecraft.world.level.gamerules.GameRules.RAIDS)) {
+-                if (killer instanceof net.minecraft.world.entity.animal.wolf.Wolf wolf && wolf.isTame()) killer = wolf.getOwner();
+-                if (killer instanceof net.minecraft.server.level.ServerPlayer player && !player.isSpectator()) {
+-                    var omen = net.minecraft.world.effect.MobEffects.BAD_OMEN;
+-                    var previous = player.getEffect(omen);
+-                    int amplifier = previous == null ? 0 : Math.clamp(previous.getAmplifier() + 1, 0, 4);
+-                    if (player.addEffect(new net.minecraft.world.effect.MobEffectInstance(omen, 120000, amplifier, false, false, true),
+-                        org.bukkit.event.entity.EntityPotionEffectEvent.Cause.PATROL_CAPTAIN)) this.setPatrolLeader(false);
+-                }
+             }
+         }
+ 
+         super.die(source);
+     }
+ 
++    @Override
++    protected void dropAllDeathLoot(final ServerLevel level, final DamageSource source) {
++        Entity killer = source.getEntity();
++        if (killer instanceof net.minecraft.world.entity.animal.wolf.Wolf wolf && wolf.isTame()) killer = wolf.getOwner();
++        boolean eligible = org.leavesmc.leaves.LeavesConfig.modify.oldMC.oldRaidBehavior && this.isCaptain() && !this.hasRaid()
++            && level.getGameRules().get(net.minecraft.world.level.gamerules.GameRules.RAIDS);
++        super.dropAllDeathLoot(level, source);
++        if (!eligible || !(killer instanceof net.minecraft.server.level.ServerPlayer player) || player.isSpectator()) return;
++
++        // Paper clears these tasks on revival and appends its actual drop dispatch after this hook.
++        var drops = this.deathDropItems;
++        var bottle = drops.stream().filter(drop -> drop.item() == net.minecraft.world.item.Items.OMINOUS_BOTTLE).findFirst().orElse(null);
++        this.postDeathEventTasks.add(() -> {
++            if (player.isSpectator() || player.isRemoved()) return;
++            var omen = net.minecraft.world.effect.MobEffects.BAD_OMEN;
++            var previous = player.getEffect(omen);
++            int amplifier = previous == null ? 0 : Math.clamp(previous.getAmplifier() + 1, 0, 4);
++            if (player.addEffect(new net.minecraft.world.effect.MobEffectInstance(omen, 120000, amplifier, false, false, true),
++                org.bukkit.event.entity.EntityPotionEffectEvent.Cause.PATROL_CAPTAIN)) {
++                this.setPatrolLeader(false);
++                // Never delete plugin replacements or equipment drops when replacing the vanilla reward.
++                if (bottle != null) drops.removeIf(drop -> drop == bottle && drop.stack().getType() == org.bukkit.Material.OMINOUS_BOTTLE);
++            }
++        });
++    }
++
+     @Override
+     public boolean canJoinPatrol() {
+         return !this.hasActiveRaid();
