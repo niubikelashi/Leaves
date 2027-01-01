@@ -187,7 +187,7 @@ public class LitematicaEasyPlaceProtocol {
 
         @NotNull
         public static UseContext from(@NotNull BlockPlaceContext ctx, InteractionHand hand) {
-            Vec3 pos = ctx.getClickLocation();
+            Vec3 pos = CarpetAlternativeBlockPlacement.protocolHit(ctx);
             return new UseContext(ctx.getLevel(), ctx.getClickedPos(), ctx.getClickedFace(), new Vec3(pos.x, pos.y, pos.z), ctx.getPlayer(), hand, ctx);
         }
 
