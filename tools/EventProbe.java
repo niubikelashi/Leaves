@@ -79,6 +79,10 @@ public final class EventProbe extends JavaPlugin implements Listener {
         if (mode.equals("veto")) return;
         initial = event.getRewardExp();
         dropped = event.getDroppedExp();
+        if (mode.startsWith("dragon")) {
+            if (mode.equals("dragonOverride")) event.setRewardExp(17);
+            return;
+        }
         if (mode.equals("cancel")) event.setCancelled(true);
         event.setDroppedExp(7);
         if (mode.equals("zero")) event.setRewardExp(0);
@@ -116,6 +120,34 @@ public final class EventProbe extends JavaPlugin implements Listener {
         int expected = !sculk || mode.equals("cancel") || mode.equals("zero") ? 0 : mode.equals("linked") ? 7 : 17;
         check(fired && charge == expected && orbs == (mode.equals("force") || mode.equals("plain") ? 7 : 0),
             mode + " player=" + player + " charge=" + charge + " orbs=" + orbs);
+        level.setBlockAndUpdate(pos, Blocks.AIR.defaultBlockState());
+    }
+
+    private void dragon(String action) throws ReflectiveOperationException {
+        mode = action;
+        fired = false;
+        var entity = level.getWorld().spawn(new Location(level.getWorld(), 4.5, 125, 4.5), EnderDragon.class);
+        var dragon = (net.minecraft.world.entity.boss.enderdragon.EnderDragon) ((CraftLivingEntity) entity).getHandle();
+        int natural = dragon.getExperienceReward(level, null);
+        dragon.setHealth(0);
+        dragon.die(level.damageSources().generic());
+        check(fired && dropped == 500 && initial == natural, action + " dropped=" + dropped + " reward=" + initial + " natural=" + natural);
+        var tick = dragon.getClass().getDeclaredMethod("tickDeath");
+        tick.setAccessible(true);
+        var pos = origin.above(19);
+        int orbs = 0;
+        for (int i = 1; i <= 200; i++) {
+            if (i == 175) level.setBlockAndUpdate(pos, Blocks.SCULK_CATALYST.defaultBlockState());
+            tick.invoke(dragon);
+            for (var orb : level.getWorld().getEntitiesByClass(ExperienceOrb.class)) {
+                var handle = (net.minecraft.world.entity.ExperienceOrb) ((org.bukkit.craftbukkit.entity.CraftEntity) orb).getHandle();
+                orbs += handle.getValue() * handle.count;
+                orb.remove();
+            }
+        }
+        var catalyst = (SculkCatalystBlockEntity) level.getBlockEntity(pos);
+        int charge = catalyst.getListener().getSculkSpreader().getCursors().stream().mapToInt(c -> c.getCharge()).sum();
+        check(dragon.isRemoved() && orbs == 500 && charge == 0, action + " orbs=" + orbs + " late charge=" + charge);
         level.setBlockAndUpdate(pos, Blocks.AIR.defaultBlockState());
     }
 
@@ -192,6 +224,8 @@ public final class EventProbe extends JavaPlugin implements Listener {
             protection();
             for (String action : List.of("plain", "reward", "cancel", "linked", "zero")) death(action, false, !action.equals("plain"));
             for (String action : List.of("plain", "reward", "force", "deny", "cancel")) death(action, true, !action.equals("plain") && !action.equals("deny"));
+            dragon("dragonDefault");
+            dragon("dragonOverride");
             Bukkit.getScheduler().runTaskLater(this, () -> {
                 try {
                     check(mine(miner, 12) && limits.size() == 5, "next tick allows mining");
