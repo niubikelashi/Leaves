@@ -34,7 +34,6 @@ public final class ServerPhotographer extends ServerPlayer {
         super(world.getServer(), world, new GameProfile(UUID.randomUUID(), id), ClientInformation.createDefault());
         cameraId = id;
         gameMode = new ServerPhotographerGameMode(this);
-        output = Path.of("replay", id + ".mcpr");
         recorder = new Recorder(options);
     }
 
@@ -95,7 +94,7 @@ public final class ServerPhotographer extends ServerPlayer {
         try {
             if (valid) level().removePlayerImmediately(this, Entity.RemovalReason.UNLOADED_WITH_PLAYER);
         } finally {
-            CraftPhotographerManager.INSTANCE.detach(this, recorder.finish(output, save), async);
+            CraftPhotographerManager.INSTANCE.detach(this, recorder.finish(output, cameraId, save, async), async);
         }
     }
 
