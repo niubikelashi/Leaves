@@ -361,7 +361,7 @@ public class ServuxStructuresProtocol implements LeavesProtocol {
             (buf, payload) -> {
                 buf.writeVarInt(payload.packetType().type);
                 if (payload.packetType().equals(StructuresPayloadType.PACKET_S2C_STRUCTURE_DATA)) {
-                    buf.writeBytes(payload.buffer().readBytes(payload.buffer().readableBytes()));
+                    buf.writeBytes(payload.buffer(), payload.buffer().readerIndex(), payload.buffer().readableBytes());
                 } else {
                     buf.writeNbt(payload.nbt());
                 }
