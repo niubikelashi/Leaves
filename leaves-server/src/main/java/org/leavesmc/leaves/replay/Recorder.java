@@ -36,7 +36,8 @@ final class Recorder extends Connection {
     private final RecorderOption options;
     private final ReplayFile file;
     private ProtocolInfo<?> protocol = LoginProtocols.CLIENTBOUND;
-    private final ArrayDeque<Packet<?>> pending = new ArrayDeque<>();
+    private record Frame(Packet<?> packet, long time) {}
+    private final ArrayDeque<Frame> pending = new ArrayDeque<>();
     private ServerPhotographer viewer;
     private long epoch;
     private long pausedAt;
@@ -104,22 +105,30 @@ final class Recorder extends Connection {
             LeavesLogger.LOGGER.error("Replay packet queue exceeded its limit");
             return;
         }
-        pending.add(packet);
+        prepare(packet);
         drain();
     }
 
     synchronized void drain() {
-        while (!failed && !pending.isEmpty() && pending.peek().isReady()) record(pending.remove());
+        while (!failed && !pending.isEmpty() && pending.peek().packet().isReady()) {
+            Frame frame = pending.remove();
+            try {
+                write(frame.packet(), frame.time());
+            } catch (RuntimeException ex) {
+                failed = true;
+                LeavesLogger.LOGGER.error("Replay aborted while writing {}", frame.packet().type(), ex);
+            }
+        }
     }
 
-    private void record(Packet<?> packet) {
+    private void prepare(Packet<?> packet) {
         try {
             // This camera is deliberately outside PlayerList broadcasts. Initialize
             // only players actually tracked by this viewer, before their first spawn.
             if (packet instanceof ClientboundAddEntityPacket spawn) {
                 var player = MinecraftServer.getServer().getPlayerList().getPlayer(spawn.getUUID());
                 if (player != null && viewer.getBukkitEntity().canSee(player.getBukkitEntity()) && file.players.add(spawn.getUUID())) {
-                    write(ClientboundPlayerInfoUpdatePacket.createPlayerInitializing(List.of(player), viewer));
+                    pending.add(new Frame(ClientboundPlayerInfoUpdatePacket.createPlayerInitializing(List.of(player), viewer), elapsed()));
                 }
             }
             if (options.forceDayTime >= 0 && packet instanceof ClientboundSetTimePacket time) {
@@ -127,19 +136,24 @@ final class Recorder extends Connection {
                 updates.put(MinecraftServer.getServer().registryAccess().getOrThrow(WorldClocks.OVERWORLD), new ClockNetworkState(options.forceDayTime, 0, 0));
                 packet = new ClientboundSetTimePacket(time.gameTime(), updates);
             }
-            write(packet);
+            pending.add(new Frame(packet, elapsed()));
         } catch (RuntimeException ex) {
             failed = true;
             LeavesLogger.LOGGER.error("Replay aborted while writing {}", packet.type(), ex);
         }
     }
 
+    private long elapsed() {
+        return epoch == 0 ? 0 : ((paused ? pausedAt : System.nanoTime()) - epoch) / 1_000_000;
+    }
+
+    private void write(Packet<?> packet) { write(packet, elapsed()); }
+
     @SuppressWarnings({"rawtypes", "unchecked"})
-    private void write(Packet<?> packet) {
+    private void write(Packet<?> packet, long ms) {
         var buffer = Unpooled.buffer();
         try {
             ((ProtocolInfo) protocol).codec().encode(buffer, packet);
-            long ms = epoch == 0 ? 0 : ((paused ? pausedAt : System.nanoTime()) - epoch) / 1_000_000;
             file.frame(Math.toIntExact(ms), buffer.array(), buffer.writerIndex());
         } catch (IOException ex) {
             throw new UncheckedIOException(ex);
@@ -158,13 +172,25 @@ final class Recorder extends Connection {
 
     boolean failed() { return failed; }
 
-    synchronized Runnable finish(Path path, boolean save) {
-        drain();
-        pending.clear();
+    synchronized Runnable finish(Path path, String id, boolean save, boolean async) {
         closed = true;
+        if (save) drain();
         return () -> {
             try {
-                file.finish(path, options.serverName, save && !failed);
+                // Only the archive worker can wait. Paper may need a later server tick
+                // to publish a chunk. Never run world/player lookups on this worker.
+                long deadline = System.nanoTime() + 5_000_000_000L;
+                while (async && save && !failed && !pending.isEmpty()
+                        && System.nanoTime() < deadline && !Thread.currentThread().isInterrupted()) {
+                    java.util.concurrent.locks.LockSupport.parkNanos(5_000_000L);
+                    drain();
+                }
+                int remaining = pending.size();
+                pending.clear();
+                boolean incomplete = save && (failed || remaining != 0);
+                file.finish(path, id, options.serverName, save && !incomplete);
+                if (incomplete) throw new IllegalStateException("Incomplete replay " + id + ": " + remaining
+                    + " packets pending; " + (async ? "archive aborted" : "use async stop to wait for chunks"));
             } catch (IOException ex) {
                 throw new UncheckedIOException(ex);
             }
