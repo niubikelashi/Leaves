@@ -35,7 +35,7 @@ def install_probe(work: Path, name: str) -> None:
 
 
 def run_case(jar: Path, case: str) -> None:
-    if case not in ('wire', 'bot', 'resident'):
+    if case not in ('wire', 'bot', 'resident', 'lifecycle'):
         raise ValueError(case)
     work = Path(tempfile.mkdtemp(prefix='leaves-' + case + '-', dir=BASE)).resolve()
     print(work, hashlib.sha256(jar.read_bytes()).hexdigest(), flush=True)
@@ -47,7 +47,7 @@ def run_case(jar: Path, case: str) -> None:
     java = [JAVA / 'java', '-Xms512M', '-Xmx2G', '-Dterminal.jline=false', '-Dterminal.ansi=false',
             '-Dhttps.proxyHost=127.0.0.1', '-Dhttps.proxyPort=1', '-Dstdout.encoding=UTF-8']
     subprocess.run([*java, '-Dpaperclip.patchonly=true', '-jar', 'server.jar'], cwd=work, check=True, timeout=120)
-    install_probe(work, 'WireProbe' if case == 'wire' else 'BotProbe')
+    install_probe(work, {'wire': 'WireProbe', 'lifecycle': 'BotLifecycleProbe'}.get(case, 'BotProbe'))
     if case == 'resident':
         for phase, enabled, resident in [('save', True, True), ('disabled', False, True), ('resume', True, True), ('empty', True, False), ('empty', True, True)]:
             config = work / 'leaves.yml'
@@ -92,8 +92,8 @@ def run_server(work, java, phase):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('case', choices=['wire', 'bot', 'resident', 'all'])
+    parser.add_argument('case', choices=['wire', 'bot', 'resident', 'lifecycle', 'all'])
     parser.add_argument('--jar', type=Path, default=SERVER / 'build/libs/leaves-leavesclip-26.4.1-R0.1-SNAPSHOT.jar')
     args = parser.parse_args()
-    for case in (('wire', 'bot', 'resident') if args.case == 'all' else (args.case,)):
+    for case in (('wire', 'bot', 'resident', 'lifecycle') if args.case == 'all' else (args.case,)):
         run_case(args.jar, case)
