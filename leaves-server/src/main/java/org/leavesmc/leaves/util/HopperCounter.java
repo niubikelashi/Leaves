@@ -9,6 +9,8 @@ import net.kyori.adventure.text.format.Style;
 import net.kyori.adventure.text.format.TextColor;
 import net.kyori.adventure.text.format.TextDecoration;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -27,6 +29,7 @@ import java.util.Map;
 
 public class HopperCounter {
 
+    private static final Map<Block, HopperCounter> BY_WOOL = new java.util.IdentityHashMap<>();
     private static boolean enabled = false;
     private static final Map<DyeColor, HopperCounter> COUNTERS;
 
@@ -36,6 +39,7 @@ public class HopperCounter {
             counterMap.put(color, new HopperCounter(color));
         }
         COUNTERS = Collections.unmodifiableMap(counterMap);
+        counterMap.forEach((color, counter) -> BY_WOOL.put(Blocks.WOOL.pick(color), counter));
     }
 
     public final DyeColor color;
@@ -47,7 +51,7 @@ public class HopperCounter {
     private HopperCounter(DyeColor color) {
         this.startTick = -1;
         this.color = color;
-        this.coloredName = Component.text(color.getName(), TextColor.color(color.getTextColor()));
+        this.coloredName = Component.text(color.getName(), TextColor.color(org.bukkit.DyeColor.valueOf(color.name()).getColor().asRGB()));
     }
 
     public void add(MinecraftServer server, ItemStack stack) {
@@ -118,6 +122,11 @@ public class HopperCounter {
 
     public long getTotalItems() {
         return counter.isEmpty() ? 0 : counter.values().longStream().sum();
+    }
+
+    public static @org.jetbrains.annotations.Nullable HopperCounter forWool(net.minecraft.world.level.Level level, net.minecraft.core.BlockPos pos) {
+        var state = level.getBlockStateIfLoaded(pos);
+        return state == null ? null : BY_WOOL.get(state.getBlock());
     }
 
     public static HopperCounter getCounter(DyeColor color) {
