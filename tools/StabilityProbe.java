@@ -101,8 +101,13 @@ public final class StabilityProbe extends JavaPlugin implements org.bukkit.event
             check(!player.hasEffect(MobEffects.REGENERATION), "non-plugin effect deferred during iteration");
         }
     }
+    private ItemStack replacement;
     @EventHandler public void place(BlockPlaceEvent e) {
-        if (e.getPlayer() == player.getBukkitEntity()) { places++; e.setCancelled(cancel); }
+        if (e.getPlayer() == player.getBukkitEntity()) {
+            places++;
+            if (replacement != null) player.setItemInHand(InteractionHand.MAIN_HAND, replacement);
+            e.setCancelled(cancel);
+        }
     }
     @EventHandler public void destroy(BlockBreakEvent e) {
         if (e.getPlayer() == player.getBukkitEntity()) { breaks++; e.setCancelled(cancel); }
@@ -112,6 +117,58 @@ public final class StabilityProbe extends JavaPlugin implements org.bukkit.event
         if (nest) {
             batches.add(e.getBlock().getX() + ":" + e.getItems().stream().map(item -> item.getItemStack().getType().name()).toList());
             if (e.getBlock().getX() == 6) e.setCancelled(true);
+        }
+    }
+    private boolean cancelChange;
+    private int changes;
+    @EventHandler public void change(org.bukkit.event.entity.EntityChangeBlockEvent event) {
+        if (event.getEntity() == player.getBukkitEntity() && event.getBlock().getType() == org.bukkit.Material.SNOW) {
+            changes++;
+            if (cancelChange) event.setCancelled(true);
+        }
+    }
+    private void snow(ServerLevel level, BlockPos pos) {
+        var config = org.leavesmc.leaves.LeavesConfig.modify;
+        boolean saved = config.shaveSnowLayers;
+        var layers = net.minecraft.world.level.block.SnowLayerBlock.LAYERS;
+        try {
+            for (String mode : List.of("off", "bottom", "pick", "change", "place", "swapCancel", "swap", "plain", "silk", "last")) {
+                config.shaveSnowLayers = !mode.equals("off");
+                cancelChange = mode.equals("change");
+                cancel = mode.equals("place") || mode.equals("swapCancel");
+                replacement = mode.startsWith("swap") ? new ItemStack(Items.DIAMOND_SHOVEL) : null;
+                int count = mode.equals("last") ? 1 : 8;
+                level.setBlockAndUpdate(pos, Blocks.SNOW.defaultBlockState().setValue(layers, count));
+                var tool = new ItemStack(mode.equals("pick") ? Items.IRON_PICKAXE : Items.IRON_SHOVEL);
+                if (mode.equals("silk")) tool.enchant(level.registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.ENCHANTMENT)
+                    .getOrThrow(net.minecraft.world.item.enchantment.Enchantments.SILK_TOUCH), 1);
+                player.setItemInHand(InteractionHand.MAIN_HAND, tool);
+                int p = places, c = changes;
+                var face = mode.equals("bottom") ? Direction.DOWN : Direction.UP;
+                var hit = new BlockHitResult(Vec3.atCenterOf(pos), face, pos, false);
+                player.gameMode.useItemOn(player, level, tool, InteractionHand.MAIN_HAND, hit);
+                var state = level.getBlockState(pos);
+                int left = state.isAir() ? 0 : state.is(Blocks.SNOW) ? state.getValue(layers) : -1;
+                var loot = new ArrayList<Item>();
+                for (var entity : level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, new AABB(pos).inflate(2))) {
+                    var stack = entity.getItem();
+                    if (!stack.is(Items.SNOW) && !stack.is(Items.SNOWBALL)) continue;
+                    for (int i = 0; i < stack.getCount(); i++) loot.add(stack.getItem());
+                    entity.discard();
+                }
+                boolean used = List.of("plain", "silk", "last").contains(mode);
+                int damage = player.getMainHandItem().getDamageValue();
+                check(left == count - (used ? 1 : 0) && damage == (used ? 1 : 0)
+                    && loot.equals(used ? List.of(mode.equals("silk") ? Items.SNOW : Items.SNOWBALL) : List.of())
+                    && (replacement == null || (player.getMainHandItem() == replacement && tool.getDamageValue() == 0))
+                    && changes - c == (used || cancelChange || cancel || replacement != null ? 1 : 0)
+                    && places - p == (used || cancel || replacement != null ? 1 : 0),
+                    "snow=" + mode + " left=" + left + " loot=" + loot + " damage=" + damage + " original=" + tool.getDamageValue() + " events=" + (changes-c) + "/" + (places-p));
+            }
+        } finally {
+            cancel = cancelChange = false;
+            config.shaveSnowLayers = saved;
+            level.removeBlock(pos, false);
         }
     }
     private void test(ServerLevel level) throws Exception {
@@ -193,6 +250,7 @@ public final class StabilityProbe extends JavaPlugin implements org.bukkit.event
             .filter(i -> i.getType()==org.bukkit.Material.CLAY_BALL).mapToInt(i -> i.getAmount()).sum();
         check(batches.size() == 2 && batches.getFirst().startsWith("7:[CLAY_BALL") && batches.getLast().equals("6:[DIRT]")
             && clay == 4 && dirt.getAsInt() == before + 1 && level.captureDrops == null, "nested batches=" + batches + " clay=" + clay + " dirt=" + dirt.getAsInt());
+        snow(level, base.above());
     }
     @Override public boolean onCommand(CommandSender sender, Command cmd, String label, String[] args) {
         var level = ((CraftWorld) Bukkit.getWorlds().getFirst()).getHandle();
