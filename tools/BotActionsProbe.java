@@ -219,7 +219,34 @@ public class BotActionsProbe extends JavaPlugin implements Listener {
             reset(0);
         });
     }
+    private void lookContract() {
+        reset(0);
+        var look = (org.leavesmc.leaves.entity.bot.actions.CraftLookAction) org.leavesmc.leaves.entity.bot.action.LookAction.create();
+        var peer = org.leavesmc.leaves.entity.bot.action.LookAction.create();
+        try {
+            check(look.getTarget() == null && look.getPos() == null, "look API initially unset");
+        } catch (NullPointerException ex) { check(false, "look API unset target threw"); }
+        look.setTarget(viewer.getBukkitEntity());
+        var tag = look.getHandle().save(new net.minecraft.nbt.CompoundTag());
+        check(peer.getPos() == null && look.getPos() == null && tag.getDouble("y").orElseThrow() == viewer.getY(), "look save isolates instances");
+        var point = new org.bukkit.util.Vector(123, 125, 6.5);
+        look.setPos(point);
+        look.getHandle().save(new net.minecraft.nbt.CompoundTag());
+        check(point.getX() == 123 && look.getPos().getX() == 123, "look save preserves fallback");
+        try {
+            look.setTarget(null);
+            check(look.getTarget() == null, "look API clear target");
+        } catch (NullPointerException ex) { check(false, "look API clear target threw"); }
+        var repeat = (org.leavesmc.leaves.entity.bot.actions.CraftLookAction) org.leavesmc.leaves.entity.bot.action.LookAction.create();
+        var absolute = new org.bukkit.util.Vector(123, 125, 6.5);
+        repeat.setPos(absolute);
+        repeat.doTick(bot);
+        repeat.doTick(bot);
+        check(absolute.getX() == 123 && repeat.getPos().getY() == 125 && Math.abs(Math.IEEEremainder(bot.getYRot()+90,360)) < .1, "look repeat absolute position yaw=" + bot.getYRot());
+        reset(0);
+    }
     private void plan() {
+        after(3, this::lookContract);
         apiStops();
         reentrantStops();
         after(30, () -> {
