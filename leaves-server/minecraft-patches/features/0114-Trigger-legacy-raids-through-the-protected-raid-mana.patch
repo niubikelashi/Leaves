@@ -1,0 +1,24 @@
+From d595c5567b174f2ef7e6ca0c7295b54f0b8d3351 Mon Sep 17 00:00:00 2001
+From: compat-bot <compat-bot@localhost>
+Date: Fri, 1 Jan 2027 17:49:52 +0800
+Subject: [PATCH 114/117] Trigger legacy raids through the protected raid
+ manager
+
+---
+ net/minecraft/world/effect/BadOmenMobEffect.java | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/net/minecraft/world/effect/BadOmenMobEffect.java b/net/minecraft/world/effect/BadOmenMobEffect.java
+index f58b10c..127229d 100644
+--- a/net/minecraft/world/effect/BadOmenMobEffect.java
++++ b/net/minecraft/world/effect/BadOmenMobEffect.java
+@@ -24,6 +24,9 @@ class BadOmenMobEffect extends MobEffect {
+             && level.isVillage(player.blockPosition())) {
+             Raid raid = level.getRaidAt(player.blockPosition());
+             if (raid == null || raid.getRaidOmenLevel() < raid.getMaxRaidOmenLevel()) {
++                if (org.leavesmc.leaves.LeavesConfig.modify.oldMC.oldRaidBehavior) {
++                    return level.getRaids().createOrExtendRaid(player, player.blockPosition()) == null;
++                }
+                 player.addEffect(new MobEffectInstance(MobEffects.RAID_OMEN, 600, amplification));
+                 player.setRaidOmenPosition(player.blockPosition());
+                 return false;
