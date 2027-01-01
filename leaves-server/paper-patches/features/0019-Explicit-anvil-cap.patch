@@ -1,0 +1,21 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: compat-bot <compat-bot@localhost>
+Date: Fri, 1 Jan 2027 15:33:42 +0800
+Subject: [PATCH] Record explicit Bukkit anvil limits even at the standard cost
+
+---
+ .../org/bukkit/craftbukkit/inventory/view/CraftAnvilView.java    | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/src/main/java/org/bukkit/craftbukkit/inventory/view/CraftAnvilView.java b/src/main/java/org/bukkit/craftbukkit/inventory/view/CraftAnvilView.java
+index 2b3844f5ecc1bfbf3f5dab1c00d06f8be27f39e9..4890fee970f5553cd585fbd9b491f4210ecbec0e 100644
+--- a/src/main/java/org/bukkit/craftbukkit/inventory/view/CraftAnvilView.java
++++ b/src/main/java/org/bukkit/craftbukkit/inventory/view/CraftAnvilView.java
+@@ -48,6 +48,7 @@ public class CraftAnvilView extends CraftInventoryView<AnvilMenu, AnvilInventory
+     @Override
+     public void setMaximumRepairCost(final int cost) {
+         this.container.maximumRepairCost = cost;
++        this.container.leavesExplicitRepairLimit = true;
+     }
+ 
+     @Override
