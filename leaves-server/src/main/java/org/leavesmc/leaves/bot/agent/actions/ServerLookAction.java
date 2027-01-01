@@ -19,10 +19,9 @@ import java.util.stream.Stream;
 
 public class ServerLookAction extends ServerBotAction<ServerLookAction> {
 
-    private static final Vector ZERO_VECTOR = new Vector(0, 0, 0);
     private static final DecimalFormat DF = new DecimalFormat("0.0");
 
-    private Vector pos = ZERO_VECTOR;
+    private Vector pos;
     private ServerPlayer target = null;
 
     public ServerLookAction() {
@@ -43,29 +42,32 @@ public class ServerLookAction extends ServerBotAction<ServerLookAction> {
     @NotNull
     public CompoundTag save(@NotNull CompoundTag nbt) {
         super.save(nbt);
-        if (target != null) {
-            this.pos.setX(this.target.getX());
-            this.pos.setY(this.target.getY());
-            this.pos.setZ(this.target.getZ());
+        Vector snapshot = target == null ? pos : new Vector(target.getX(), target.getY(), target.getZ());
+        if (snapshot != null) {
+            nbt.putDouble("x", snapshot.getX());
+            nbt.putDouble("y", snapshot.getY());
+            nbt.putDouble("z", snapshot.getZ());
+        } else {
+            nbt.remove("x");
+            nbt.remove("y");
+            nbt.remove("z");
         }
-        nbt.putDouble("x", this.pos.getX());
-        nbt.putDouble("y", this.pos.getY());
-        nbt.putDouble("z", this.pos.getZ());
         return nbt;
     }
 
     @Override
     public void load(@NotNull CompoundTag nbt) {
         super.load(nbt);
-        this.setPos(new Vector(
+        this.target = null;
+        this.pos = nbt.contains("x") && nbt.contains("y") && nbt.contains("z") ? new Vector(
             nbt.getDouble("x").orElse(0.0),
             nbt.getDouble("y").orElse(0.0),
             nbt.getDouble("z").orElse(0.0)
-        ));
+        ) : null;
     }
 
     public void setPos(Vector pos) {
-        this.pos = pos;
+        this.pos = pos == null ? null : pos.clone();
     }
 
     public Vector getPos() {
@@ -84,8 +86,10 @@ public class ServerLookAction extends ServerBotAction<ServerLookAction> {
     public boolean doTick(@NotNull ServerBot bot) {
         if (target != null) {
             bot.faceLocation(target.getBukkitEntity().getLocation());
+        } else if (pos != null) {
+            bot.look(pos.clone().subtract(bot.getLocation().toVector()), false);
         } else {
-            bot.look(pos.subtract(bot.getLocation().toVector()), false);
+            return false;
         }
         return true;
     }
