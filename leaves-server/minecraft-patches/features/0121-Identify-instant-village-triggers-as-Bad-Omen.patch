@@ -1,0 +1,22 @@
+From 987f11803fca601d7d0915ef585e9a7347f2b792 Mon Sep 17 00:00:00 2001
+From: compat-bot <compat-bot@localhost>
+Date: Fri, 1 Jan 2027 18:11:06 +0800
+Subject: [PATCH 121/122] Identify instant village triggers as Bad Omen
+
+---
+ net/minecraft/world/effect/BadOmenMobEffect.java | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/net/minecraft/world/effect/BadOmenMobEffect.java b/net/minecraft/world/effect/BadOmenMobEffect.java
+index 127229d..a31de6f 100644
+--- a/net/minecraft/world/effect/BadOmenMobEffect.java
++++ b/net/minecraft/world/effect/BadOmenMobEffect.java
+@@ -25,7 +25,7 @@ class BadOmenMobEffect extends MobEffect {
+             Raid raid = level.getRaidAt(player.blockPosition());
+             if (raid == null || raid.getRaidOmenLevel() < raid.getMaxRaidOmenLevel()) {
+                 if (org.leavesmc.leaves.LeavesConfig.modify.oldMC.oldRaidBehavior) {
+-                    return level.getRaids().createOrExtendRaid(player, player.blockPosition()) == null;
++                    return level.getRaids().createOrExtendRaid(player, player.blockPosition(), MobEffects.BAD_OMEN) == null;
+                 }
+                 player.addEffect(new MobEffectInstance(MobEffects.RAID_OMEN, 600, amplification));
+                 player.setRaidOmenPosition(player.blockPosition());
