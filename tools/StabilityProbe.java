@@ -38,7 +38,9 @@ public final class StabilityProbe extends JavaPlugin implements org.bukkit.event
         }
     }
     private ServerPlayer player;
-    private boolean cancel;
+    private boolean cancel, inject, nest, inside;
+    private final List<String> batches = new ArrayList<>();
+    private final RuntimeException fault = new IllegalStateException("probe break failure");
     private int expired, places, breaks, drops;
     @EventHandler public void effect(EntityPotionEffectEvent event) {
         if (player == null || event.getEntity() != player.getBukkitEntity() || event.getCause() != EntityPotionEffectEvent.Cause.EXPIRATION) return;
@@ -56,6 +58,10 @@ public final class StabilityProbe extends JavaPlugin implements org.bukkit.event
     }
     @EventHandler public void drop(BlockDropItemEvent e) {
         if (e.getPlayer() == player.getBukkitEntity()) drops += e.getItems().size();
+        if (nest) {
+            batches.add(e.getBlock().getX() + ":" + e.getItems().stream().map(item -> item.getItemStack().getType().name()).toList());
+            if (e.getBlock().getX() == 6) e.setCancelled(true);
+        }
     }
     private void test(ServerLevel level) throws Exception {
         var api = player.getBukkitEntity();
@@ -95,6 +101,47 @@ public final class StabilityProbe extends JavaPlugin implements org.bukkit.event
                 && items == (veto ? 0 : 1) && drops == items && player.getMainHandItem().getCount()==1,
                 "break veto="+veto+" events="+breaks+" dirt="+items+" drops="+drops);
         }
+        for (boolean nested : new boolean[]{false, true}) {
+            var outer = nested ? new ArrayList<net.minecraft.world.entity.item.ItemEntity>() : null;
+            level.captureDrops = outer;
+            try {
+                block.setType(org.bukkit.Material.DIRT);
+                inject = true;
+                boolean propagated = false;
+                try {
+                    player.gameMode.destroyBlock(base.above());
+                } catch (RuntimeException error) {
+                    if (error != fault) throw error;
+                    propagated = true;
+                } finally {
+                    inject = false;
+                }
+                check(propagated && block.getType().isAir() && level.captureDrops == outer,
+                    "break fault propagated=" + propagated + " nested=" + nested + " restored=" + (level.captureDrops == outer));
+            } finally {
+                level.captureDrops = null;
+            }
+        }
+        block.setType(org.bukkit.Material.DIRT);
+        java.util.function.IntSupplier dirt = () -> api.getWorld().getNearbyEntities(block.getLocation(),3,3,3).stream()
+            .filter(e -> e instanceof org.bukkit.entity.Item).map(e -> ((org.bukkit.entity.Item)e).getItemStack())
+            .filter(i -> i.getType()==org.bukkit.Material.DIRT).mapToInt(i -> i.getAmount()).sum();
+        int prior = drops, before = dirt.getAsInt();
+        check(api.breakBlock(block) && drops == prior + 1 && dirt.getAsInt() == before + 1 && level.captureDrops == null, "next break delivers one drop");
+        var inner = api.getWorld().getBlockAt(7,125,4);
+        block.setType(org.bukkit.Material.DIRT);
+        inner.setType(org.bukkit.Material.CLAY);
+        nest = true;
+        try {
+            api.breakBlock(block);
+        } finally {
+            nest = false;
+        }
+        int clay = api.getWorld().getNearbyEntities(inner.getLocation(),3,3,3).stream()
+            .filter(e -> e instanceof org.bukkit.entity.Item).map(e -> ((org.bukkit.entity.Item)e).getItemStack())
+            .filter(i -> i.getType()==org.bukkit.Material.CLAY_BALL).mapToInt(i -> i.getAmount()).sum();
+        check(batches.size() == 2 && batches.getFirst().startsWith("7:[CLAY_BALL") && batches.getLast().equals("6:[DIRT]")
+            && clay == 4 && dirt.getAsInt() == before + 1 && level.captureDrops == null, "nested batches=" + batches + " clay=" + clay + " dirt=" + dirt.getAsInt());
     }
     @Override public boolean onCommand(CommandSender sender, Command cmd, String label, String[] args) {
         var level = ((CraftWorld) Bukkit.getWorlds().getFirst()).getHandle();
@@ -102,7 +149,20 @@ public final class StabilityProbe extends JavaPlugin implements org.bukkit.event
         var pipe = new EmbeddedChannel();
         var list = level.getServer().getPlayerList();
         try {
-            player = new ServerPlayer(level.getServer(), level, profile, ClientInformation.createDefault());
+            player = new ServerPlayer(level.getServer(), level, profile, ClientInformation.createDefault()) {
+                @Override public boolean preventsBlockDrops() {
+                    if (inject && level.captureDrops != null) throw fault;
+                    if (nest && !inside && level.captureDrops != null) {
+                        inside = true;
+                        try {
+                            gameMode.destroyBlock(new BlockPos(7,125,4));
+                        } finally {
+                            inside = false;
+                        }
+                    }
+                    return super.preventsBlockDrops();
+                }
+            };
             player.setPos(4,125,4);
             list.placeNewPlayer(new Link(pipe), player, CommonListenerCookie.createInitial(profile,false));
             Bukkit.getPluginManager().registerEvents(this,this);
