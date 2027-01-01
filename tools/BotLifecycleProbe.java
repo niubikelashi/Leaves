@@ -71,6 +71,47 @@ public class BotLifecycleProbe extends JavaPlugin implements Listener {
         }, 30);
     }
     private final java.util.List<String> replies = new java.util.ArrayList<>();
+    private void configInputs(org.leavesmc.leaves.bot.ServerBot bot) {
+        for (String key : java.util.List.of("skip_sleep", "spawn_phantom", "enable_locator_bar", "always_send_data", "tick_type", "simulation_distance")) {
+            var setting = bot.getConfig(org.leavesmc.leaves.bot.agent.Configs.getConfig(key));
+            String command = "bot config Access " + key;
+            String original = setting.getValue().toString();
+            String valid = switch (key) {
+                case "tick_type" -> "network";
+                case "simulation_distance" -> "3";
+                default -> "true";
+            };
+            try {
+                Bukkit.dispatchCommand(actor, command + " " + valid);
+                Object before = setting.getValue();
+                check("configSet_" + key, valid.equalsIgnoreCase(before.toString()));
+                replies.clear();
+                Bukkit.dispatchCommand(actor, command);
+                check("configRead_" + key, replies.contains("Access's " + key + ": " + before));
+                String extra = switch (key) {
+                    case "tick_type" -> "entity_list extra";
+                    case "simulation_distance" -> "4 extra";
+                    default -> "false extra";
+                };
+                for (String bad : java.util.List.of("ture", extra)) {
+                    replies.clear();
+                    try {
+                        Bukkit.dispatchCommand(actor, command + " " + bad);
+                        getLogger().info("PROBE_CONFIG " + key + " input=" + bad + " value=" + setting.getValue() + " reply=" + replies);
+                        check("configRejected_" + key + "_" + bad, before.equals(setting.getValue()) && replies.size() == 1 && !replies.getFirst().contains("changed:"));
+                    } catch (RuntimeException ex) {
+                        getLogger().info("PROBE_CONFIG exception=" + ex);
+                        check("configException_" + key, false);
+                    } finally {
+                        if (!before.equals(setting.getValue())) Bukkit.dispatchCommand(actor, command + " " + valid);
+                    }
+                }
+            } finally {
+                Bukkit.dispatchCommand(actor, command + " " + original);
+                check("configRestore_" + key, original.equals(setting.getValue().toString()));
+            }
+        }
+    }
     private void expectReply(String key, String command, String expected) {
         replies.clear();
         Bukkit.dispatchCommand(actor, command);
@@ -195,6 +236,13 @@ public class BotLifecycleProbe extends JavaPlugin implements Listener {
                         check("removeVeto", cancelledRemove && present("Access"));
                         var access = Bukkit.getBotManager().getBot("Access");
                         var handle = org.leavesmc.leaves.bot.BotList.INSTANCE.getBotByName("Access");
+                        boolean previousConfig = LeavesConfig.modify.fakeplayer.canModifyConfig;
+                        try {
+                            LeavesConfig.modify.fakeplayer.canModifyConfig = true;
+                            configInputs(handle);
+                        } finally {
+                            LeavesConfig.modify.fakeplayer.canModifyConfig = previousConfig;
+                        }
                         boolean originalResume = handle.resume;
                         cancelledRemove = false;
                         check("apiRemoveVeto", !access.remove(false) && cancelledRemove && present("Access"));
