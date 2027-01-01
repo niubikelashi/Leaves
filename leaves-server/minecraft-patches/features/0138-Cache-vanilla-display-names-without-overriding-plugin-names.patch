@@ -1,0 +1,50 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: compat-bot <compat-bot@localhost>
+Date: Fri, 1 Jan 2027 19:17:26 +0800
+Subject: [PATCH] Cache vanilla display names without overriding plugin names
+
+---
+ net/minecraft/server/level/ServerPlayer.java | 23 ++++++++++++++++++--
+ 1 file changed, 21 insertions(+), 2 deletions(-)
+
+diff --git a/net/minecraft/server/level/ServerPlayer.java b/net/minecraft/server/level/ServerPlayer.java
+index 8cb1e074bd37ee34045972c01f75276ed856b63b..32248657a602513b5427de62c6f7984392050288 100644
+--- a/net/minecraft/server/level/ServerPlayer.java
++++ b/net/minecraft/server/level/ServerPlayer.java
+@@ -448,7 +448,26 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+     // CraftBukkit start
+     public @Nullable String lastKnownName; // Better rename detection
+     public String displayName;
+-    public net.kyori.adventure.text.Component adventure$displayName; // Paper
++    public volatile net.kyori.adventure.text.Component adventure$displayName; // Paper
++    private boolean leavesCustomName;
++
++    public synchronized void leavesSetDisplayName(final net.kyori.adventure.text.@Nullable Component custom) {
++        this.leavesCustomName = custom != null;
++        if (custom != null) {
++            this.adventure$displayName = custom;
++        } else if (this.server.isSameThread()) {
++            this.leavesRefreshName(org.leavesmc.leaves.LeavesConfig.fix.vanillaDisplayName);
++        } else {
++            this.adventure$displayName = net.kyori.adventure.text.Component.text(this.getScoreboardName());
++            this.server.execute(() -> this.leavesRefreshName(org.leavesmc.leaves.LeavesConfig.fix.vanillaDisplayName));
++        }
++    }
++
++    public synchronized void leavesRefreshName(final boolean vanilla) {
++        if (this.leavesCustomName) return;
++        this.adventure$displayName = vanilla ? io.papermc.paper.adventure.PaperAdventure.asAdventure(this.getDisplayName())
++            : net.kyori.adventure.text.Component.text(this.getScoreboardName());
++    }
+     public @Nullable Component listName;
+     public int listOrder = 0;
+     public org.bukkit.Location compassTarget;
+@@ -531,7 +550,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+         this.object = null;
+         // CraftBukkit start
+         this.displayName = this.getScoreboardName();
+-        this.adventure$displayName = net.kyori.adventure.text.Component.text(this.getScoreboardName()); // Paper
++        this.leavesSetDisplayName(null);
+         this.bukkitPickUpLoot = true;
+         this.maxHealthCache = this.getMaxHealth();
+         // CraftBukkit end
