@@ -1,0 +1,37 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: compat-bot <compat-bot@localhost>
+Date: Fri, 1 Jan 2027 16:17:53 +0800
+Subject: [PATCH] Avoid inheriting absolute cart velocity on portal transfer
+
+---
+ net/minecraft/world/entity/Entity.java | 10 ++++++++--
+ 1 file changed, 8 insertions(+), 2 deletions(-)
+
+diff --git a/net/minecraft/world/entity/Entity.java b/net/minecraft/world/entity/Entity.java
+index 7e89f2dcd17a0dedc9913b927da795c12aad1558..cb81fec19a2220ff5d28dbc81d4bdcc92ed8a21b 100644
+--- a/net/minecraft/world/entity/Entity.java
++++ b/net/minecraft/world/entity/Entity.java
+@@ -4349,7 +4349,7 @@ public abstract class Entity
+ 
+         newLevel.resetEmptyTime();
+         transition.postTeleportTransition().onTransition(newEntity);
+-        this.teleportSpectators(transition, oldLevel);
++        this.teleportSpectators(this.leavesFollowerTransition(transition), oldLevel);
+         profiler.pop();
+         return newEntity;
+     }
+@@ -4363,7 +4363,13 @@ public abstract class Entity
+         }
+     }
+ 
+-    private TeleportTransition calculatePassengerTransition(final TeleportTransition transition, final Entity passenger) {
++    private TeleportTransition leavesFollowerTransition(final TeleportTransition transition) {
++        return this instanceof net.minecraft.world.entity.vehicle.minecart.AbstractMinecart
++            ? net.minecraft.world.level.block.NetherPortalBlock.forMinecartFollowers(transition) : transition;
++    }
++
++    private TeleportTransition calculatePassengerTransition(final TeleportTransition vehicleTransition, final Entity passenger) {
++        final TeleportTransition transition = this.leavesFollowerTransition(vehicleTransition);
+         float passengerYRot = transition.yRot() + (transition.relatives().contains(Relative.Y_ROT) ? 0.0F : passenger.getYRot() - this.getYRot());
+         float passengerXRot = transition.xRot() + (transition.relatives().contains(Relative.X_ROT) ? 0.0F : passenger.getXRot() - this.getXRot());
+         // Paper start - reposition entity as rider when teleporting via API call
