@@ -111,7 +111,7 @@ public class MobilityProbe extends JavaPlugin implements Listener {
         check((old ? "ZOMBIE" : "HUSK").equals(spawned), "y=" + y + " difficulty=" + level.getDifficulty() + " mobs=" + level.isSpawningMonsters() + " reinforcement old=" + old + " spawned=" + spawned);
     }
     private int triggers, grants, deaths, bottles;
-    private boolean cancelDeath, allowRaid;
+    private boolean cancelDeath, allowRaid, equipmentOnly;
     private int spawnedBottles;
     @EventHandler public void bottle(org.bukkit.event.entity.ItemSpawnEvent event) {
         if (event.getEntity().getItemStack().getType()==org.bukkit.Material.OMINOUS_BOTTLE) spawnedBottles++;
@@ -143,6 +143,11 @@ public class MobilityProbe extends JavaPlugin implements Listener {
         captain.snapTo(6,100,4);
         captain.setPatrolLeader(true);
         captain.setItemSlot(EquipmentSlot.HEAD,Raid.getOminousBannerInstance(level.registryAccess().lookupOrThrow(Registries.BANNER_PATTERN)));
+        if (equipmentOnly) {
+            captain.lootTable = EntityTypes.COW.getDefaultLootTable();
+            captain.setItemSlot(EquipmentSlot.MAINHAND, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.OMINOUS_BOTTLE));
+            captain.setGuaranteedDrop(EquipmentSlot.MAINHAND);
+        }
         boolean local = level.getRaidAt(captain.blockPosition()) != null;
         check(captain.getCurrentRaid()==null && captain.hasRaid()==local,"unjoined captain local="+local);
         captain.die(level.damageSources().playerAttack(p));
@@ -151,7 +156,8 @@ public class MobilityProbe extends JavaPlugin implements Listener {
         check(deaths==1 && grants==(eligible?1:0) && omen!=null && omen.getAmplifier()==(eligible && !cancel ? 2:1),
             "captain old="+old+" cancel="+cancel+" deathVeto="+cancelDeath+" local="+local+" grants="+grants+" omen="+omen+" bottles="+bottles);
         if (cancelDeath) check(captain.isAlive() && captain.isCaptain(),"revived captain retains banner and leadership");
-        check(spawnedBottles == (cancelDeath || eligible && !cancel ? 0 : bottles),"captain drops spawned="+spawnedBottles+" listed="+bottles);
+        if (equipmentOnly) check(bottles==1 && spawnedBottles==1, "guaranteed hand bottle listed="+bottles+" spawned="+spawnedBottles);
+        else check(spawnedBottles == (cancelDeath || eligible && !cancel ? 0 : bottles),"captain drops spawned="+spawnedBottles+" listed="+bottles);
         veto = false;
     }
     private void village() {
@@ -254,6 +260,9 @@ public class MobilityProbe extends JavaPlugin implements Listener {
                 check(fly.noPhysics==(mode==GameType.SPECTATOR),"landed " + mode);
             }
         }
+        equipmentOnly = true;
+        captain(true,false);
+        equipmentOnly = false;
         cancelDeath = true;
         captain(true,false);
         cancelDeath = false;
