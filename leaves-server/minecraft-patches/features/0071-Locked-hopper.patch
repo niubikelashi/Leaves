@@ -1,0 +1,27 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: compat-bot <compat-bot@localhost>
+Date: Fri, 1 Jan 2027 15:45:21 +0800
+Subject: [PATCH] Skip direct neighbor notifications for locked hopper
+ placement without bypassing comparators
+
+---
+ net/minecraft/world/level/Level.java | 6 +++++-
+ 1 file changed, 5 insertions(+), 1 deletion(-)
+
+diff --git a/net/minecraft/world/level/Level.java b/net/minecraft/world/level/Level.java
+index d2034dfcc35c0d5b2fa16ad174999b8dd28f004f..6c09ea3c19ba85e7371e8708382b774a940917bc 100644
+--- a/net/minecraft/world/level/Level.java
++++ b/net/minecraft/world/level/Level.java
+@@ -1145,7 +1145,11 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
+             }
+ 
+             if ((updateFlags & Block.UPDATE_NEIGHBORS) != 0) {
+-                this.updateNeighborsAt(pos, oldState.getBlock());
++                // Leaves - a newly placed locked hopper skips NC, not comparator or shape updates.
++                if (!blockState.is(net.minecraft.world.level.block.Blocks.HOPPER)
++                    || blockState.getValue(net.minecraft.world.level.block.HopperBlock.ENABLED)) {
++                    this.updateNeighborsAt(pos, oldState.getBlock());
++                }
+                 if (!this.isClientSide() && blockState.hasAnalogOutputSignal()) {
+                     this.updateNeighbourForOutputSignal(pos, blockState.getBlock());
+                 }
