@@ -44,7 +44,15 @@ public class PcaSyncProtocol implements LeavesProtocol {
     private static final Identifier ENABLE_PCA_SYNC_PROTOCOL = id("enable_pca_sync_protocol");
     private static final Identifier DISABLE_PCA_SYNC_PROTOCOL = id("disable_pca_sync_protocol");
 
-    private static final Map<ServerPlayer, Pair<Identifier, BlockPos>> playerWatchBlockPos = new HashMap<>();
+    private record BlockWatch(Pair<Identifier, BlockPos> key, BlockEntity target) {
+        boolean valid(ServerPlayer viewer) {
+            ServerLevel world = viewer.level();
+            return !target.isRemoved() && target.getLevel() == world && world.isLoaded(key.getRight())
+                && world.getBlockEntity(key.getRight()) == target;
+        }
+    }
+
+    private static final Map<ServerPlayer, BlockWatch> playerWatchBlockPos = new HashMap<>();
     private static final Map<ServerPlayer, Pair<Identifier, Entity>> playerWatchEntity = new HashMap<>();
     private static final Map<Pair<Identifier, BlockPos>, Set<ServerPlayer>> blockPosWatchPlayerSet = new HashMap<>();
     private static final Map<Pair<Identifier, Entity>, Set<ServerPlayer>> entityWatchPlayerSet = new HashMap<>();
@@ -80,9 +88,11 @@ public class PcaSyncProtocol implements LeavesProtocol {
         clearPlayerWatchData(player);
         ServerLevel world = player.level();
         BlockPos pos = payload.pos();
-        if (!world.isLoaded(pos) || world.getBlockEntity(pos) == null) return;
+        if (!world.isLoaded(pos)) return;
+        BlockEntity target = world.getBlockEntity(pos);
+        if (target == null || target.isRemoved()) return;
         var key = ImmutablePair.of(world.dimension().identifier(), pos);
-        playerWatchBlockPos.put(player, key);
+        playerWatchBlockPos.put(player, new BlockWatch(key, target));
         blockPosWatchPlayerSet.computeIfAbsent(key, ignored -> new HashSet<>()).add(player);
         BlockState state = world.getBlockState(pos);
         if (state.getBlock() instanceof ChestBlock && state.getValue(ChestBlock.TYPE) != ChestType.SINGLE) {
@@ -91,8 +101,7 @@ public class PcaSyncProtocol implements LeavesProtocol {
                 updateBlockEntity(player, chest);
             }
         }
-        BlockEntity target = world.getBlockEntity(pos);
-        if (target != null) updateBlockEntity(player, target);
+        updateBlockEntity(player, target);
     }
 
     @ProtocolHandler.PayloadReceiver(payload = SyncEntityPayload.class)
@@ -202,6 +211,14 @@ public class PcaSyncProtocol implements LeavesProtocol {
             }
         }
         dirtyEntities.clear();
+        // A position can be reused before the next tick. Drop the original watch even
+        // when nothing changed while its viewer was in another world.
+        if (!playerWatchBlockPos.isEmpty()) {
+            for (ServerPlayer viewer : Set.copyOf(playerWatchBlockPos.keySet())) {
+                BlockWatch watch = playerWatchBlockPos.get(viewer);
+                if (watch != null && !watch.valid(viewer)) clearPlayerWatchBlock(viewer);
+            }
+        }
         if (dirtyBlocks.isEmpty()) return;
         var pending = Set.copyOf(dirtyBlocks);
         dirtyBlocks.clear();
@@ -233,14 +250,14 @@ public class PcaSyncProtocol implements LeavesProtocol {
     }
 
     private static void clearPlayerWatchBlock(ServerPlayer player) {
-        Pair<Identifier, BlockPos> pair = playerWatchBlockPos.get(player);
-        if (pair != null) {
+        BlockWatch watch = playerWatchBlockPos.remove(player);
+        if (watch != null) {
+            Pair<Identifier, BlockPos> pair = watch.key();
             Set<ServerPlayer> playerSet = blockPosWatchPlayerSet.get(pair);
             playerSet.remove(player);
             if (playerSet.isEmpty()) {
                 blockPosWatchPlayerSet.remove(pair);
             }
-            playerWatchBlockPos.remove(player);
         }
     }
 
