@@ -1,0 +1,27 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: compat-bot <compat-bot@localhost>
+Date: Fri, 1 Jan 2027 16:07:58 +0800
+Subject: [PATCH] Include item entities only for configured anvil damage
+
+Adapt Leaves 0102 by huanli233 <392352840@qq.com>.
+---
+ net/minecraft/world/entity/item/FallingBlockEntity.java | 6 +++++-
+ 1 file changed, 5 insertions(+), 1 deletion(-)
+
+diff --git a/net/minecraft/world/entity/item/FallingBlockEntity.java b/net/minecraft/world/entity/item/FallingBlockEntity.java
+index a281f4fd7cc0c3710f9a1b5faf4fc3fd2faa539b..d1e87559921854f7ff3a00a9ae45858c18cf502c 100644
+--- a/net/minecraft/world/entity/item/FallingBlockEntity.java
++++ b/net/minecraft/world/entity/item/FallingBlockEntity.java
+@@ -285,7 +285,11 @@ public class FallingBlockEntity extends Entity {
+             return false;
+         }
+ 
+-        Predicate<Entity> entitySelector = EntitySelector.NO_CREATIVE_OR_SPECTATOR.and(EntitySelector.LIVING_ENTITY_STILL_ALIVE);
++        Predicate<Entity> damageable = EntitySelector.LIVING_ENTITY_STILL_ALIVE;
++        if (org.leavesmc.leaves.LeavesConfig.modify.oldMC.allowAnvilDestroyItemEntities && this.blockState.is(BlockTags.ANVIL)) {
++            damageable = damageable.or(entity -> entity instanceof ItemEntity && entity.isAlive());
++        }
++        Predicate<Entity> entitySelector = EntitySelector.NO_CREATIVE_OR_SPECTATOR.and(damageable);
+         DamageSource actualDamageSource = this.blockState.getBlock() instanceof Fallable fallable
+             ? fallable.getFallDamageSource(this)
+             : this.damageSources().fallingBlock(this);
