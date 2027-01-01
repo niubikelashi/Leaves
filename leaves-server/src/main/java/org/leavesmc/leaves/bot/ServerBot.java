@@ -415,6 +415,7 @@ public class ServerBot extends ServerPlayer {
                 if (action != null) {
                     ServerBotAction<?> newAction = action.create();
                     newAction.load(actionTag);
+                    newAction.attachTo(this);
                     this.actions.add(newAction);
                 }
             });
@@ -596,18 +597,23 @@ public class ServerBot extends ServerPlayer {
         }
     }
 
+    private boolean canScheduleAction() {
+        return LeavesConfig.modify.fakeplayer.enable && !this.isRemoved() && LeavesConfig.modify.fakeplayer.canUseAction;
+    }
+
     public boolean addBotAction(ServerBotAction<?> action, CommandSender sender) {
-        if (!LeavesConfig.modify.fakeplayer.enable || this.isRemoved() || !LeavesConfig.modify.fakeplayer.canUseAction) {
-            return false;
-        }
+        if (!org.bukkit.Bukkit.isPrimaryThread() || !this.canScheduleAction() || !action.beginScheduling()) return false;
+        try {
+            if (!new BotActionScheduleEvent(this.getBukkitEntity(), action.getName(), action.getUUID(), sender).callEvent()
+                || !this.canScheduleAction()) return false;
 
-        if (!new BotActionScheduleEvent(this.getBukkitEntity(), action.getName(), action.getUUID(), sender).callEvent()) {
-            return false;
+            action.init();
+            action.attachTo(this);
+            this.actions.add(action);
+            return true;
+        } finally {
+            action.endScheduling();
         }
-
-        action.init();
-        this.actions.add(action);
-        return true;
     }
 
     public List<ServerBotAction<?>> getBotActions() {
