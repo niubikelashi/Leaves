@@ -1,0 +1,160 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves <leaves@localhost>
+Date: Fri, 1 Jan 2027 12:25:00 +0800
+Subject: [PATCH] 0052-Void-trades
+
+
+diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/level/ServerLevel.java
+--- a/net/minecraft/server/level/ServerLevel.java
++++ b/net/minecraft/server/level/ServerLevel.java
+@@ -3165,7 +3165,7 @@
+             // Spigot start
+             if (entity.getBukkitEntity() instanceof org.bukkit.inventory.InventoryHolder && (!(entity instanceof ServerPlayer) || entity.getRemovalReason() != Entity.RemovalReason.KILLED)) { // SPIGOT-6876: closeInventory clears death message
+                 // Paper start - Fix merchant inventory not closing on entity removal
+-                if (entity.getBukkitEntity() instanceof org.bukkit.inventory.Merchant merchant && merchant.getTrader() != null) {
++                if (!org.leavesmc.leaves.LeavesConfig.modify.oldMC.voidTrade && entity.getBukkitEntity() instanceof org.bukkit.inventory.Merchant merchant && merchant.getTrader() != null) {
+                     merchant.getTrader().closeInventory(org.bukkit.event.inventory.InventoryCloseEvent.Reason.UNLOADED);
+                 }
+                 // Paper end - Fix merchant inventory not closing on entity removal
+diff --git a/net/minecraft/server/players/PlayerList.java b/net/minecraft/server/players/PlayerList.java
+--- a/net/minecraft/server/players/PlayerList.java
++++ b/net/minecraft/server/players/PlayerList.java
+@@ -489,7 +489,7 @@
+                 player.stopRiding();
+                 vehicle.getPassengersAndSelf().forEach(e -> {
+                     // Paper start - Fix villager boat exploit
+-                    if (e instanceof net.minecraft.world.entity.npc.villager.AbstractVillager villager) {
++                    if (!org.leavesmc.leaves.LeavesConfig.modify.oldMC.voidTrade && e instanceof net.minecraft.world.entity.npc.villager.AbstractVillager villager) {
+                         final net.minecraft.world.entity.player.Player human = villager.getTradingPlayer();
+                         if (human != null) {
+                             villager.setTradingPlayer(null);
+diff --git a/net/minecraft/world/inventory/MerchantMenu.java b/net/minecraft/world/inventory/MerchantMenu.java
+--- a/net/minecraft/world/inventory/MerchantMenu.java
++++ b/net/minecraft/world/inventory/MerchantMenu.java
+@@ -80,8 +80,17 @@
+ 
+     @Override
+     public boolean stillValid(final Player player) {
++        if (org.leavesmc.leaves.LeavesConfig.modify.oldMC.voidTrade && this.trader instanceof net.minecraft.world.entity.npc.villager.AbstractVillager) {
++            return this.trader.getTradingPlayer() == player;
++        }
+         if (!checkReachable) return true; // Paper - checkReachable
+         return this.trader.stillValid(player);
++    }
++
++    public void leavesAfterGateway(Player player) {
++        if (org.leavesmc.leaves.LeavesConfig.modify.forceVoidTrade && org.leavesmc.leaves.LeavesConfig.modify.oldMC.voidTrade
++            && this.trader instanceof net.minecraft.world.entity.npc.villager.AbstractVillager villager
++            && villager.getTradingPlayer() == player) villager.beginVoidTrade();
+     }
+ 
+     public int getTraderXp() {
+diff --git a/net/minecraft/world/entity/npc/villager/AbstractVillager.java b/net/minecraft/world/entity/npc/villager/AbstractVillager.java
+--- a/net/minecraft/world/entity/npc/villager/AbstractVillager.java
++++ b/net/minecraft/world/entity/npc/villager/AbstractVillager.java
+@@ -97,6 +97,10 @@
+ 
+     @Override
+     public void setTradingPlayer(final @Nullable Player player) {
++        if (this.voidTrade && this.tradingPlayer != player) {
++            this.voidTrade = false;
++            if (this.offers != null) this.offers.forEach(MerchantOffer::resetVoidUses);
++        }
+         this.tradingPlayer = player;
+     }
+ 
+@@ -145,11 +149,18 @@
+     public void overrideXp(final int xp) {
+     }
+ 
++    protected boolean voidTrade;
++
++    public void beginVoidTrade() {
++        this.voidTrade = true;
++    }
++
+     // Paper start - Add PlayerTradeEvent and PlayerPurchaseEvent
+     @Override
+     public void processTrade(MerchantOffer offer, io.papermc.paper.event.player.@Nullable PlayerPurchaseEvent event) { // The MerchantRecipe passed in here is the one set by the PlayerPurchaseEvent
+         if (event == null || event.willIncreaseTradeUses()) {
+-            offer.increaseUses();
++            if (this.voidTrade) offer.increaseVoidUses();
++            else offer.increaseUses();
+         }
+         if (event == null || event.isRewardingExp()) {
+             this.rewardTradeXp(offer);
+@@ -161,7 +172,7 @@
+     @Override
+     public void notifyTrade(final MerchantOffer offer) {
+         // offer.increaseUses(); // Paper - Add PlayerTradeEvent and PlayerPurchaseEvent
+-        this.ambientSoundTime = -this.getAmbientSoundInterval();
++        if (!this.voidTrade) this.ambientSoundTime = -this.getAmbientSoundInterval();
+         // this.rewardTradeXp(offer); // Paper - Add PlayerTradeEvent and PlayerPurchaseEvent
+         if (this.tradingPlayer instanceof ServerPlayer) {
+             CriteriaTriggers.TRADE.trigger((ServerPlayer)this.tradingPlayer, this, offer.getResult());
+@@ -178,7 +189,7 @@
+     @Override
+     public void notifyTradeUpdated(final ItemStack itemStack) {
+         if (!this.level().isClientSide() && this.ambientSoundTime > -this.getAmbientSoundInterval() + 20) {
+-            this.ambientSoundTime = -this.getAmbientSoundInterval();
++            if (!this.voidTrade) this.ambientSoundTime = -this.getAmbientSoundInterval();
+             this.makeSound(this.getTradeUpdatedSound(!itemStack.isEmpty()));
+         }
+     }
+diff --git a/net/minecraft/world/entity/npc/villager/Villager.java b/net/minecraft/world/entity/npc/villager/Villager.java
+--- a/net/minecraft/world/entity/npc/villager/Villager.java
++++ b/net/minecraft/world/entity/npc/villager/Villager.java
+@@ -591,8 +591,10 @@
+     @Override
+     protected void rewardTradeXp(final MerchantOffer offer) {
+         int popXp = 3 + this.random.nextInt(4);
+-        this.villagerXp = this.villagerXp + offer.getXp();
+-        this.lastTradedPlayer = this.getTradingPlayer();
++        if (!this.voidTrade) {
++            this.villagerXp += offer.getXp();
++            this.lastTradedPlayer = this.getTradingPlayer();
++        }
+         if (this.shouldIncreaseLevel()) {
+             if (this.level() instanceof ServerLevel serverLevel) {
+                 this.increaseMerchantCareer(serverLevel);
+diff --git a/net/minecraft/world/item/trading/MerchantOffer.java b/net/minecraft/world/item/trading/MerchantOffer.java
+--- a/net/minecraft/world/item/trading/MerchantOffer.java
++++ b/net/minecraft/world/item/trading/MerchantOffer.java
+@@ -214,8 +214,18 @@
+         return this.xp;
+     }
+ 
++    private int voidUses;
++
++    public void increaseVoidUses() {
++        this.voidUses++;
++    }
++
++    public void resetVoidUses() {
++        this.voidUses = 0;
++    }
++
+     public boolean isOutOfStock() {
+-        return this.uses >= this.maxUses;
++        return (long) this.uses + this.voidUses >= this.maxUses;
+     }
+ 
+     public void setToOutOfStock() {
+diff --git a/net/minecraft/world/level/block/EndGatewayBlock.java b/net/minecraft/world/level/block/EndGatewayBlock.java
+--- a/net/minecraft/world/level/block/EndGatewayBlock.java
++++ b/net/minecraft/world/level/block/EndGatewayBlock.java
+@@ -116,7 +116,13 @@
+                         0.0F,
+                         0.0F,
+                         Relative.union(Relative.DELTA, Relative.ROTATION),
+-                        TeleportTransition.PLACE_PORTAL_TICKET
++                        TeleportTransition.PLACE_PORTAL_TICKET.then(arrived -> {
++                            // Leaves - only after a successful transition, never on cancelled teleports.
++                            if (arrived instanceof net.minecraft.server.level.ServerPlayer player
++                                && player.containerMenu instanceof net.minecraft.world.inventory.MerchantMenu menu) {
++                                menu.leavesAfterGateway(player);
++                            }
++                        })
+                     ).withCause(org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.END_GATEWAY);  // CraftBukkit;
+             }
+         } else {
