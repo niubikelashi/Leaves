@@ -1,0 +1,42 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: compat-bot <compat-bot@localhost>
+Date: Fri, 1 Jan 2027 17:13:13 +0800
+Subject: [PATCH] Bound instant updates within the Paper chain budget
+
+---
+ .../level/redstone/CollectingNeighborUpdater.java | 15 ++++++++++++++-
+ 1 file changed, 14 insertions(+), 1 deletion(-)
+
+diff --git a/net/minecraft/world/level/redstone/CollectingNeighborUpdater.java b/net/minecraft/world/level/redstone/CollectingNeighborUpdater.java
+index 1c7862ae4eaeb4d83e0fb423c86489f534e92be5..997e4dbb1c7838b32df2b58d60bb04d88de8cfd0 100644
+--- a/net/minecraft/world/level/redstone/CollectingNeighborUpdater.java
++++ b/net/minecraft/world/level/redstone/CollectingNeighborUpdater.java
+@@ -21,6 +21,7 @@ public class CollectingNeighborUpdater implements NeighborUpdater {
+     private final ArrayDeque<CollectingNeighborUpdater.NeighborUpdates> stack = new ArrayDeque<>();
+     private final List<CollectingNeighborUpdater.NeighborUpdates> addedThisLayer = new ArrayList<>();
+     private int count = 0;
++    private int instantDepth;
+     private @Nullable Consumer<BlockPos> debugListener;
+ 
+     public CollectingNeighborUpdater(final Level level, final int maxChainedNeighborUpdates) {
+@@ -70,7 +71,19 @@ public class CollectingNeighborUpdater implements NeighborUpdater {
+         boolean tooManyUpdates = this.maxChainedNeighborUpdates >= 0 && this.count >= this.maxChainedNeighborUpdates;
+         this.count++;
+         if (!tooManyUpdates) {
+-            if (runningAlready) {
++            // Leaves - run nested changes before the caller resumes, keeping Paper's event/source
++            // handling and shared count. Fall back to the normal queue for deep recursion.
++            if (runningAlready && this.instantDepth < 32 && org.leavesmc.leaves.LeavesConfig.modify.oldMC.updater.instantBlockUpdaterReintroduced) {
++                this.instantDepth++;
++                try {
++                    if (this.debugListener != null) update.forEachUpdatedPos(this.debugListener);
++                    while (update.runNext(this.level)) {
++                        // Visit every side of a multi-neighbor update.
++                    }
++                } finally {
++                    this.instantDepth--;
++                }
++            } else if (runningAlready) {
+                 this.addedThisLayer.add(update);
+             } else {
+                 this.stack.push(update);
