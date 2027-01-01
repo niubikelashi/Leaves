@@ -83,7 +83,15 @@ public class BotActionsProbe extends JavaPlugin implements Listener {
         var inv = bot.getBukkitEntity().getInventory();
         return inv.getItemInMainHand().getType() == main && inv.getItemInOffHand().getType() == off;
     }
+    private int schedules;
+    private Runnable duringSchedule;
     @EventHandler public void schedule(BotActionScheduleEvent e) {
+        schedules++;
+        if (duringSchedule != null) {
+            var run = duringSchedule;
+            duringSchedule = null;
+            run.run();
+        }
         if (denyStart) { e.setCancelled(true); denied++; }
     }
     @EventHandler public void stop(BotActionStopEvent e) {
@@ -150,8 +158,43 @@ public class BotActionsProbe extends JavaPlugin implements Listener {
     private final List<UUID> watched = new ArrayList<>(), callbacks = new ArrayList<>();
     private final List<String> stops = new ArrayList<>();
     private Runnable duringExecute, duringStop;
+    private boolean spawnChecked;
+    @EventHandler public void spawn(BotSpawnLocationEvent event) {
+        if (bot == null) return;
+        var pending = event.getBot();
+        var api = bot.getBukkitEntity();
+        start("sneak");
+        var same = (org.leavesmc.leaves.entity.bot.action.BotAction) api.getAction(0);
+        api.stopAllActions();
+        pending.addAction(same);
+        api.addAction(same);
+        check(pending.getActionSize() == 1 && size() == 0,
+            "pending owner size=" + pending.getActionSize() + " registered size=" + size());
+        pending.stopAllActions();
+        api.stopAllActions();
+        spawnChecked = true;
+    }
     private void apiStops() {
         var api = bot.getBukkitEntity();
+        after(2, () -> { reset(0); command("create Pending"); });
+        after(30, () -> { check(spawnChecked, "pending spawn callback"); command("remove Pending"); });
+        after(2, () -> {
+            reset(0);
+            start("sneak");
+            var same = (org.leavesmc.leaves.entity.bot.action.BotAction) api.getAction(0);
+            var run = bot.getBotActions().getFirst().currentRun();
+            int before = schedules;
+            api.addAction(same);
+            check(size() == 1 && schedules == before && run == bot.getBotActions().getFirst().currentRun(),
+                "active duplicate size=" + size() + " extra events=" + (schedules-before));
+            api.stopAllActions();
+            before = schedules;
+            duringSchedule = () -> api.addAction(same);
+            api.addAction(same);
+            check(size() == 1 && schedules == before + 1 && duringSchedule == null,
+                "recursive schedule size=" + size() + " events=" + (schedules-before));
+            api.stopAllActions();
+        });
         for (boolean all : List.of(false, true)) {
             after(3, () -> {
                 reset(0);
