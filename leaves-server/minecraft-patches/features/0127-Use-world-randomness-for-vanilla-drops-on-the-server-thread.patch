@@ -1,0 +1,24 @@
+From d32a97196c827d367388b20ccbcce20228ce18f8 Mon Sep 17 00:00:00 2001
+From: compat-bot <compat-bot@localhost>
+Date: Fri, 1 Jan 2027 18:39:13 +0800
+Subject: [PATCH] Use world randomness for vanilla drops on the server thread
+
+---
+ net/minecraft/world/entity/item/ItemEntity.java | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/net/minecraft/world/entity/item/ItemEntity.java b/net/minecraft/world/entity/item/ItemEntity.java
+index 934ffbd..0553367 100644
+--- a/net/minecraft/world/entity/item/ItemEntity.java
++++ b/net/minecraft/world/entity/item/ItemEntity.java
+@@ -66,7 +66,9 @@ public class ItemEntity extends Entity implements TraceableEntity {
+         this(EntityTypes.ITEM, level);
+         this.setPos(x, y, z);
+         this.setItem(itemStack);
+-        this.setDeltaMovement(this.random.nextDouble() * 0.2 - 0.1, 0.2, this.random.nextDouble() * 0.2 - 0.1);
++        var motionRandom = org.leavesmc.leaves.LeavesConfig.modify.useVanillaRandom && level instanceof net.minecraft.server.level.ServerLevel serverLevel
++            && serverLevel.getServer().isSameThread() ? level.getRandom() : this.random;
++        this.setDeltaMovement(motionRandom.nextDouble() * 0.2 - 0.1, 0.2, motionRandom.nextDouble() * 0.2 - 0.1);
+     }
+ 
+     public ItemEntity(
