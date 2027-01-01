@@ -93,12 +93,22 @@ public class BotLifecycleProbe extends JavaPlugin implements Listener {
                     case "simulation_distance" -> "4 extra";
                     default -> "false extra";
                 };
-                for (String bad : java.util.List.of("ture", extra)) {
+                var invalid = new java.util.LinkedHashMap<String, String>();
+                invalid.put("ture", before instanceof Boolean ? "Expected true or false" : "Invalid argument 1");
+                invalid.put(extra, "Too many arguments");
+                if (key.equals("simulation_distance")) {
+                    for (String limit : java.util.List.of("1", "33")) {
+                        invalid.put(limit, "simulation_distance must be a number between 2 and 32, got: " + limit);
+                    }
+                    invalid.put("2147483648", "Invalid argument 1");
+                    invalid.put("-2147483649", "Invalid argument 1");
+                }
+                for (String bad : invalid.keySet()) {
                     replies.clear();
                     try {
                         Bukkit.dispatchCommand(actor, command + " " + bad);
                         getLogger().info("PROBE_CONFIG " + key + " input=" + bad + " value=" + setting.getValue() + " reply=" + replies);
-                        check("configRejected_" + key + "_" + bad, before.equals(setting.getValue()) && replies.size() == 1 && !replies.getFirst().contains("changed:"));
+                        check("configRejected_" + key + "_" + bad, before.equals(setting.getValue()) && replies.equals(java.util.List.of(invalid.get(bad))));
                     } catch (RuntimeException ex) {
                         getLogger().info("PROBE_CONFIG exception=" + ex);
                         check("configException_" + key, false);
