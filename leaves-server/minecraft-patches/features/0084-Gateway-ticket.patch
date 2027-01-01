@@ -1,0 +1,35 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: compat-bot <compat-bot@localhost>
+Date: Fri, 1 Jan 2027 16:31:14 +0800
+Subject: [PATCH] Respect the gateway ticket switch without dropping successful
+ trade callbacks
+
+---
+ net/minecraft/world/level/block/EndGatewayBlock.java | 6 ++++--
+ 1 file changed, 4 insertions(+), 2 deletions(-)
+
+diff --git a/net/minecraft/world/level/block/EndGatewayBlock.java b/net/minecraft/world/level/block/EndGatewayBlock.java
+index 80a7f83a8debff9e5c5a696ec800529b86ee9c6c..b2b9b11316efb7649842c516071150d543ffd757 100644
+--- a/net/minecraft/world/level/block/EndGatewayBlock.java
++++ b/net/minecraft/world/level/block/EndGatewayBlock.java
+@@ -111,8 +111,10 @@ public class EndGatewayBlock extends BaseEntityBlock implements Portal {
+                     && player.containerMenu instanceof net.minecraft.world.inventory.MerchantMenu menu
+                     && menu.leavesCanStartVoidTrade(player) ? menu : null;
+                 long generation = org.leavesmc.leaves.LeavesConfig.modify.tradeGeneration();
++                var ticket = org.leavesmc.leaves.LeavesConfig.modify.oldMC.disableGatewayPortalEntityTicking
++                    ? TeleportTransition.DO_NOTHING : TeleportTransition.PLACE_PORTAL_TICKET;
+                 return entity instanceof ThrownEnderpearl
+-                    ? new TeleportTransition(currentLevel, teleportPosition, Vec3.ZERO, 0.0F, 0.0F, Set.of(), TeleportTransition.PLACE_PORTAL_TICKET).withCause(org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.END_GATEWAY) // CraftBukkit
++                    ? new TeleportTransition(currentLevel, teleportPosition, Vec3.ZERO, 0.0F, 0.0F, Set.of(), ticket).withCause(org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.END_GATEWAY) // CraftBukkit
+                     : new TeleportTransition(
+                         currentLevel,
+                         teleportPosition,
+@@ -120,7 +122,7 @@ public class EndGatewayBlock extends BaseEntityBlock implements Portal {
+                         0.0F,
+                         0.0F,
+                         Relative.union(Relative.DELTA, Relative.ROTATION),
+-                        TeleportTransition.PLACE_PORTAL_TICKET.then(arrived -> {
++                        ticket.then(arrived -> {
+                             // Leaves - only after a successful transition, never on cancelled teleports.
+                             if (originalMenu != null && arrived == entity && arrived instanceof net.minecraft.server.level.ServerPlayer player
+                                 && player.containerMenu == originalMenu && generation == org.leavesmc.leaves.LeavesConfig.modify.tradeGeneration()) {
