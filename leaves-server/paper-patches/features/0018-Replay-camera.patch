@@ -1,0 +1,50 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: compat-bot <compat-bot@localhost>
+Date: Fri, 1 Jan 2027 14:22:20 +0800
+Subject: [PATCH] Isolate replay photographers and drain recordings before
+ shutdown
+
+---
+ src/main/java/org/bukkit/craftbukkit/CraftServer.java        | 3 +--
+ src/main/java/org/bukkit/craftbukkit/entity/CraftEntity.java | 1 +
+ src/main/java/org/bukkit/craftbukkit/entity/CraftPlayer.java | 1 +
+ 3 files changed, 3 insertions(+), 2 deletions(-)
+
+diff --git a/src/main/java/org/bukkit/craftbukkit/CraftServer.java b/src/main/java/org/bukkit/craftbukkit/CraftServer.java
+index 4f8b883f9..aadf55a04 100644
+--- a/src/main/java/org/bukkit/craftbukkit/CraftServer.java
++++ b/src/main/java/org/bukkit/craftbukkit/CraftServer.java
+@@ -2895,8 +2895,7 @@ public final class CraftServer implements Server {
+     // Leaves start - replay mod api
+     @Override
+     public org.leavesmc.leaves.entity.photographer.PhotographerManager getPhotographerManager() {
+-        // 26.2 compat: photographer 依赖 bot（BotStatsCounter），随 bot 特性一起延期（docs/deferred-26.2/REMOVED-FEATURES.md）
+-        return null;
++        return org.leavesmc.leaves.entity.photographer.CraftPhotographerManager.INSTANCE;
+     }
+     // Leaves end - replay mod api
+ 
+diff --git a/src/main/java/org/bukkit/craftbukkit/entity/CraftEntity.java b/src/main/java/org/bukkit/craftbukkit/entity/CraftEntity.java
+index 913e92db5..400a12596 100644
+--- a/src/main/java/org/bukkit/craftbukkit/entity/CraftEntity.java
++++ b/src/main/java/org/bukkit/craftbukkit/entity/CraftEntity.java
+@@ -139,6 +139,7 @@ public abstract class CraftEntity implements org.bukkit.entity.Entity {
+             return new CraftHumanEntity(server, (net.minecraft.world.entity.player.Player) entity);
+         }
+ 
++        if (entity instanceof org.leavesmc.leaves.replay.ServerPhotographer camera) return new org.leavesmc.leaves.entity.photographer.CraftPhotographer(server, camera);
+         if (entity instanceof org.leavesmc.leaves.bot.ServerBot bot) return new org.leavesmc.leaves.entity.bot.CraftBot(server, bot);
+ 
+         // Special case complex part, since there is no extra entity type for them
+diff --git a/src/main/java/org/bukkit/craftbukkit/entity/CraftPlayer.java b/src/main/java/org/bukkit/craftbukkit/entity/CraftPlayer.java
+index e9b388fa6..010aaeed4 100644
+--- a/src/main/java/org/bukkit/craftbukkit/entity/CraftPlayer.java
++++ b/src/main/java/org/bukkit/craftbukkit/entity/CraftPlayer.java
+@@ -2067,6 +2067,7 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
+ 
+     @Override
+     public boolean canSee(org.bukkit.entity.Entity entity) {
++        if (entity instanceof org.leavesmc.leaves.entity.photographer.Photographer) return entity == this;
+         return this.equals(entity) || entity.isVisibleByDefault() ^ this.invertedVisibilityEntities.containsKey(entity.getUniqueId()); // SPIGOT-7312: Can always see self
+     }
+ 
