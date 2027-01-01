@@ -4,31 +4,30 @@ Date: Fri, 1 Jan 2027 15:19:09 +0800
 Subject: [PATCH] Allow expensive anvil repairs while preserving plugin caps
  and payment
 
----
- net/minecraft/world/inventory/AnvilMenu.java | 6 ++++--
- 1 file changed, 4 insertions(+), 2 deletions(-)
 
 diff --git a/net/minecraft/world/inventory/AnvilMenu.java b/net/minecraft/world/inventory/AnvilMenu.java
-index 98b8b4f08fdf78a985d38297f8fe31ed4750a830..942d9abbef34a02e87cea9e92ebb3fc2dd2dbdac 100644
+index 98b8b4f08fdf78a985d38297f8fe31ed4750a830..ea35664261369144c4b37f990bc39ec9bd50aabb 100644
 --- a/net/minecraft/world/inventory/AnvilMenu.java
 +++ b/net/minecraft/world/inventory/AnvilMenu.java
-@@ -46,7 +46,8 @@ public class AnvilMenu extends ItemCombinerMenu {
+@@ -46,7 +46,9 @@ public class AnvilMenu extends ItemCombinerMenu {
      private static final int SLOT_Y_PLACEMENT = 47;
      // CraftBukkit start
      public static final int DEFAULT_DENIED_COST = -1;
 -    public int maximumRepairCost = 40;
 +    private static final int DEFAULT_MAX_REPAIR_COST = 40;
 +    public int maximumRepairCost = DEFAULT_MAX_REPAIR_COST;
++    public boolean leavesExplicitRepairLimit;
      private org.bukkit.craftbukkit.inventory.view.CraftAnvilView bukkitEntity;
      // CraftBukkit end
      public boolean bypassEnchantmentLevelRestriction = false; // Paper - bypass anvil level restrictions
-@@ -266,7 +267,8 @@ public class AnvilMenu extends ItemCombinerMenu {
+@@ -266,7 +268,9 @@ public class AnvilMenu extends ItemCombinerMenu {
                  this.onlyRenaming = true;
              }
  
 -            if (this.cost.get() >= this.maximumRepairCost && !this.player.hasInfiniteMaterials()) { // CraftBukkit
 +            if (this.cost.get() >= this.maximumRepairCost && !this.player.hasInfiniteMaterials()
-+                && (!org.leavesmc.leaves.LeavesConfig.modify.avoidAnvilTooExpensive || this.maximumRepairCost != DEFAULT_MAX_REPAIR_COST)) {
++                && (!org.leavesmc.leaves.LeavesConfig.modify.avoidAnvilTooExpensive
++                    || this.leavesExplicitRepairLimit || this.maximumRepairCost != DEFAULT_MAX_REPAIR_COST)) {
                  result = ItemStack.EMPTY;
              }
  
