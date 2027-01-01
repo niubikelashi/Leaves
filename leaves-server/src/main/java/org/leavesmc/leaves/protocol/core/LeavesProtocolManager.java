@@ -46,6 +46,7 @@ public class LeavesProtocolManager {
     private static final Map<Class<? extends LeavesCustomPayload>, StreamCodec<? super RegistryFriendlyByteBuf, LeavesCustomPayload>> CODECS = new HashMap<>();
     private static final Map<Identifier, StreamCodec<? super RegistryFriendlyByteBuf, LeavesCustomPayload>> ID2CODEC = new HashMap<>();
 
+    private static final Map<Identifier, PayloadReceiverInvokerHolder> INBOUND = new HashMap<>();
     private static final Map<String, BytebufReceiverInvokerHolder> STRICT_BYTEBUF_RECEIVERS = new HashMap<>();
     private static final Map<String, BytebufReceiverInvokerHolder> NAMESPACED_BYTEBUF_RECEIVERS = new HashMap<>();
     private static final List<BytebufReceiverInvokerHolder> GENERIC_BYTEBUF_RECEIVERS = new ArrayList<>();
@@ -93,6 +94,8 @@ public class LeavesProtocolManager {
                 throw new IllegalArgumentException("Payload " + idInfo.getKey() + " is not configured correctly");
             }
             ID2CODEC.put(idInfo.getValue(), codec);
+            var receiver = PAYLOAD_RECEIVERS.get(idInfo.getKey());
+            if (receiver != null) INBOUND.put(idInfo.getValue(), receiver);
         }
     }
 
@@ -170,6 +173,33 @@ public class LeavesProtocolManager {
         }
     }
 
+    // Paper has already enforced its payload size limit. Keep inactive channels available to plugins.
+    public static boolean dispatch(IdentifierSelector selector, Identifier location, byte[] data) {
+        var receiver = INBOUND.get(location);
+        if (receiver != null && receiver.owner().isActive() && selector.select(receiver.handler().stage()) != null) {
+            var buffer = ProtocolUtils.decorate(io.netty.buffer.Unpooled.wrappedBuffer(data));
+            try {
+                var payload = decode(location, buffer);
+                if (buffer.isReadable()) {
+                    throw new IllegalArgumentException("Trailing data for " + location);
+                }
+                receiver.invoke(selector, payload);
+                return true;
+            } finally {
+                buffer.release();
+            }
+        }
+        if (STRICT_BYTEBUF_RECEIVERS.isEmpty() && NAMESPACED_BYTEBUF_RECEIVERS.isEmpty() && GENERIC_BYTEBUF_RECEIVERS.isEmpty()) {
+            return false;
+        }
+        var buffer = io.netty.buffer.Unpooled.wrappedBuffer(data).asReadOnly();
+        try {
+            return handleBytebuf(selector, location, buffer);
+        } finally {
+            buffer.release();
+        }
+    }
+
     public static LeavesCustomPayload decode(Identifier location, FriendlyByteBuf buf) {
         var codec = ID2CODEC.get(location);
         if (codec == null) {
@@ -208,7 +238,8 @@ public class LeavesProtocolManager {
     public static boolean handleBytebuf(IdentifierSelector selector, Identifier location, ByteBuf buf) {
         RegistryFriendlyByteBuf buf1 = ProtocolUtils.decorate(buf);
         BytebufReceiverInvokerHolder holder;
-        if ((holder = STRICT_BYTEBUF_RECEIVERS.get(location.toString())) != null) {
+        if ((holder = STRICT_BYTEBUF_RECEIVERS.get(location.toString())) != null
+            && holder.owner().isActive() && selector.select(holder.handler().stage()) != null) {
             holder.invoke(selector, buf1);
             return true;
         }
@@ -227,7 +258,9 @@ public class LeavesProtocolManager {
 
     public static void handleTick(long tickCount) {
         for (var tickerInfo : TICKERS) {
-            if (tickCount % tickerInfo.owner().tickerInterval(tickerInfo.handler().tickerId()) == 0) {
+            if (!tickerInfo.owner().isActive()) continue;
+            int interval = tickerInfo.owner().tickerInterval(tickerInfo.handler().tickerId());
+            if (interval > 0 && tickCount % interval == 0) {
                 tickerInfo.invoke();
             }
         }
@@ -289,6 +322,7 @@ public class LeavesProtocolManager {
                 set.add(key);
             }
         });
+        if (set.isEmpty()) return;
         ProtocolUtils.sendBytebufPacket(player, Identifier.fromNamespaceAndPath("minecraft", "register"), buf -> {
             for (String channel : set) {
                 buf.writeBytes(channel.getBytes(StandardCharsets.US_ASCII));
