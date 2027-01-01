@@ -1,0 +1,38 @@
+From 5bd63816e590d32917172f258ad7476a877e0a54 Mon Sep 17 00:00:00 2001
+From: compat-bot <compat-bot@localhost>
+Date: Fri, 1 Jan 2027 18:57:51 +0800
+Subject: [PATCH] Split incoming shulkers by actual slot capacity and skip
+ overfull slots
+
+---
+ .../world/level/block/entity/HopperBlockEntity.java      | 9 +++++++--
+ 1 file changed, 7 insertions(+), 2 deletions(-)
+
+diff --git a/net/minecraft/world/level/block/entity/HopperBlockEntity.java b/net/minecraft/world/level/block/entity/HopperBlockEntity.java
+index a6d2ed52..01f1b821 100644
+--- a/net/minecraft/world/level/block/entity/HopperBlockEntity.java
++++ b/net/minecraft/world/level/block/entity/HopperBlockEntity.java
+@@ -700,9 +700,13 @@ public class HopperBlockEntity extends RandomizableContainerBlockEntity implemen
+             if (current.isEmpty()) {
+                 // Spigot start - SPIGOT-6693, SimpleContainer#setItem
+                 ItemStack leftover = ItemStack.EMPTY; // Paper - Make hoppers respect inventory max stack size
+-                if (!itemStack.isEmpty() && itemStack.getCount() > container.getMaxStackSize()) {
++                int limit = itemStack.getItem() instanceof net.minecraft.world.item.BlockItem block
++                    && block.getBlock() instanceof net.minecraft.world.level.block.ShulkerBoxBlock
++                    ? container.getMaxStackSize(itemStack) : container.getMaxStackSize();
++                if (limit <= 0) return itemStack;
++                if (!itemStack.isEmpty() && itemStack.getCount() > limit) {
+                     leftover = itemStack; // Paper - Make hoppers respect inventory max stack size
+-                    itemStack = itemStack.split(container.getMaxStackSize());
++                    itemStack = itemStack.split(limit);
+                 }
+                 // Spigot end
+                 ignoreBlockEntityUpdates = true; // Paper - Perf: Optimize Hoppers
+@@ -712,6 +716,7 @@ public class HopperBlockEntity extends RandomizableContainerBlockEntity implemen
+                 success = true;
+             } else if (canMergeItems(current, itemStack)) {
+                 int space = Math.min(itemStack.getMaxStackSize(), container.getMaxStackSize()) - current.getCount(); // Paper - Make hoppers respect inventory max stack size
++                if (space <= 0) return itemStack; // Lowering a capacity must never pull items back into the source.
+                 int count = Math.min(itemStack.getCount(), space);
+                 itemStack.shrink(count);
+                 current.grow(count);
