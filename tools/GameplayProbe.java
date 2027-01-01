@@ -97,7 +97,21 @@ public final class GameplayProbe extends JavaPlugin implements Listener {
         command(" disable"); push(red);
         check(!red.isEmpty() && count(DyeColor.RED) == 12, "command disable");
     }
-    private void merchant(boolean force) {
+    private ServerPlayer traveler;
+    private String mode;
+    private boolean teleportEvent;
+
+    @EventHandler public void teleport(org.bukkit.event.player.PlayerTeleportEvent event) {
+        if (event.getPlayer() != traveler.getBukkitEntity()) return;
+        teleportEvent = true;
+        if (mode.equals("cancel")) event.setCancelled(true);
+        if (mode.equals("switch")) traveler.containerMenu = replacement;
+    }
+    private MerchantMenu replacement;
+    private void merchant(String mode) {
+        this.mode = mode;
+        boolean force = !mode.equals("normal");
+        boolean temporary = mode.equals("force") || mode.equals("toggle");
         var server = level.getServer();
         var profile = new GameProfile(UUID.randomUUID(), "TradeProbe");
         var player = new ServerPlayer(server, level, profile, ClientInformation.createDefault());
@@ -121,7 +135,15 @@ public final class GameplayProbe extends JavaPlugin implements Listener {
         level.setBlockAndUpdate(gate, Blocks.END_GATEWAY.defaultBlockState());
         ((TheEndGatewayBlockEntity) level.getBlockEntity(gate)).setExitPosition(origin, true);
         var destination = ((EndGatewayBlock) Blocks.END_GATEWAY).getPortalDestination(level, player, gate);
-        destination.postTeleportTransition().onTransition(player);
+        traveler = player;
+        teleportEvent = false;
+        replacement = new MerchantMenu(2, player.getInventory(), villager);
+        var arrived = player.teleport(destination);
+        check(teleportEvent && (arrived == null) == mode.equals("cancel"), "gateway event " + mode);
+        if (mode.equals("switch")) {
+            check(player.containerMenu == replacement, "menu replaced");
+            menu = replacement;
+        }
         menu.getSlot(0).set(new ItemStack(Items.EMERALD, 2));
         var result = menu.getSlot(2);
         int before = trades;
@@ -133,9 +155,19 @@ public final class GameplayProbe extends JavaPlugin implements Listener {
         var bought = result.remove(1);
         result.onTake(player, bought);
         check(bought.is(Items.DIAMOND) && menu.getSlot(0).getItem().getCount() == 1 && offer.isOutOfStock() && trades == before + 2, "trade payment and stock");
-        check(offer.getUses() == (force ? 0 : 1) && villager.getVillagerXp() == (force ? 0 : 2), "force=" + force + " uses=" + offer.getUses() + " xp=" + villager.getVillagerXp());
+        check(offer.getUses() == (temporary ? 0 : 1) && villager.getVillagerXp() == (temporary ? 0 : 2), "mode=" + mode + " uses=" + offer.getUses() + " xp=" + villager.getVillagerXp());
+        if (mode.equals("toggle")) {
+            LeavesConfig.modify.forceVoidTrade = false;
+            check(menu.stillValid(player) && !offer.isOutOfStock(), "toggle releases temporary stock");
+            menu.getSlot(0).set(new ItemStack(Items.EMERALD));
+            var second = result.remove(1);
+            result.onTake(player, second);
+            check(second.is(Items.DIAMOND) && menu.getSlot(0).getItem().isEmpty()
+                && offer.getUses() == 1 && villager.getVillagerXp() == 2, "toggle restores normal settlement");
+            temporary = false;
+        }
         villager.setTradingPlayer(null);
-        check(!menu.stillValid(player) && offer.isOutOfStock() != force, "close resets temporary uses only");
+        check(!menu.stillValid(player) && offer.isOutOfStock() != temporary, "close resets temporary uses only");
     }
     private void redstone(boolean delayed) {
         LeavesConfig.modify.oldMC.copperBulb1gt = delayed;
@@ -170,7 +202,7 @@ public final class GameplayProbe extends JavaPlugin implements Listener {
         level.getWorld().setChunkForceLoaded(0, 0, true);
         Bukkit.getScheduler().runTaskLater(this, () -> {
             try { counters(); } catch (Throwable t) { t.printStackTrace(); fail = true; }
-            try { merchant(false); merchant(true); } catch (Throwable t) { t.printStackTrace(); fail = true; }
+            try { for (String test : new String[]{"normal", "force", "cancel", "switch", "toggle"}) merchant(test); } catch (Throwable t) { t.printStackTrace(); fail = true; }
             try { redstone(false); } catch (Throwable t) { t.printStackTrace(); fail = true; finish(); }
         }, 15);
         return true;
