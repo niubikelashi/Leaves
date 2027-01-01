@@ -31,6 +31,10 @@ public class BotCreateCommand implements LeavesSubcommand {
 
         String botName = args[0];
         String fullName = BotUtil.getFullName(botName);
+        if (BotList.INSTANCE.hasSavedIdentity(botName)) {
+            sender.sendMessage(text("This fakeplayer is saved; load it instead", NamedTextColor.RED));
+            return;
+        }
         if (this.canCreate(sender, fullName)) {
             BotCreateState.Builder builder = BotCreateState.builder(botName, Bukkit.getWorlds().getFirst().getSpawnLocation()).createReason(BotCreateEvent.CreateReason.COMMAND).creator(sender);
 
