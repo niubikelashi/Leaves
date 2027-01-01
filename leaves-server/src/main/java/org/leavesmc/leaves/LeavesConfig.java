@@ -151,9 +151,17 @@ public final class LeavesConfig {
         public static class FakeplayerConfig {
 
             @TransferConfig("fakeplayer.enable")
-            // Leaves - 26.2 compat: fakeplayer enable 校验器依赖被延期的 bot 子系统（docs/deferred-26.2/REMOVED-FEATURES.md）
-            @GlobalConfig(value = "enable")
+            @GlobalConfig(value = "enable", validator = FakeplayerEnableValidator.class)
             public boolean enable = true;
+
+            private static class FakeplayerEnableValidator extends BooleanConfigValidator {
+                @Override
+                public void runAfterLoader(Boolean value, boolean reload) {
+                    if (reload && !value && org.leavesmc.leaves.bot.BotList.INSTANCE != null) {
+                        org.leavesmc.leaves.bot.BotList.INSTANCE.disable();
+                    }
+                }
+            }
 
             @TransferConfig("fakeplayer.unable-fakeplayer-names")
             @GlobalConfig(value = "unable-fakeplayer-names")
