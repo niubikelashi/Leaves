@@ -1,0 +1,79 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: compat-bot <compat-bot@localhost>
+Date: Fri, 1 Jan 2027 22:42:00 +0800
+Subject: [PATCH] Restore block drop capture on exceptional and nested breaks
+
+---
+diff --git a/net/minecraft/server/level/ServerPlayerGameMode.java b/net/minecraft/server/level/ServerPlayerGameMode.java
+--- a/net/minecraft/server/level/ServerPlayerGameMode.java
++++ b/net/minecraft/server/level/ServerPlayerGameMode.java
+@@ -427,35 +427,41 @@
+         // CraftBukkit start
+         org.bukkit.block.BlockState bState = bblock.getState();
+-        this.level.captureDrops = new java.util.ArrayList<>();
+-        // CraftBukkit end
+-        BlockState adjustedState = block.playerWillDestroy(this.level, pos, state, this.player);
+-        boolean changed = this.level.removeBlock(pos, false);
+-        if (SharedConstants.DEBUG_BLOCK_BREAK) {
+-            LOGGER.info("server broke {} {} -> {}", pos, adjustedState, this.level.getBlockState(pos));
+-        }
+-
+-        if (changed) {
+-            block.destroy(this.level, pos, adjustedState);
+-        }
+-
++        final ServerLevel captureLevel = this.level;
++        final var previousDrops = captureLevel.captureDrops;
++        final List<net.minecraft.world.entity.item.ItemEntity> itemsToDrop = new java.util.ArrayList<>();
++        final boolean changed;
+         ItemStack destroyedWith = null; // Paper - Trigger bee_nest_destroyed trigger in the correct place
+         boolean canDestroy = false; // Paper - Trigger bee_nest_destroyed trigger in the correct place
+ 
+-        if (!this.player.preventsBlockDrops()) { // CraftBukkit
+-        ItemStack itemStack = this.player.getMainHandItem();
+-        destroyedWith = itemStack.copy(); // Paper
+-        canDestroy = this.player.hasCorrectToolForDrops(adjustedState); // Paper
+-        itemStack.mineBlock(this.level, adjustedState, pos, this.player);
+-        if (changed && canDestroy) {
+-            block.playerDestroy(this.level, this.player, pos, adjustedState, blockEntity, destroyedWith, event.isDropItems(), false); // Paper - fix drops not preventing stats/food exhaustion
+-        }
+-        } // CraftBukkit
+-
+-        // CraftBukkit start
+-        List<net.minecraft.world.entity.item.ItemEntity> itemsToDrop = this.level.captureDrops; // Paper - capture all item additions to the world
+-        this.level.captureDrops = null; // Paper - capture all item additions to the world; Remove this earlier so that we can actually drop stuff
++        captureLevel.captureDrops = itemsToDrop;
++        try {
++            BlockState adjustedState = block.playerWillDestroy(this.level, pos, state, this.player);
++            changed = this.level.removeBlock(pos, false);
++            if (SharedConstants.DEBUG_BLOCK_BREAK) {
++                LOGGER.info("server broke {} {} -> {}", pos, adjustedState, this.level.getBlockState(pos));
++            }
++
++            if (changed) {
++                block.destroy(this.level, pos, adjustedState);
++            }
++
++            if (!this.player.preventsBlockDrops()) { // CraftBukkit
++                ItemStack itemStack = this.player.getMainHandItem();
++                destroyedWith = itemStack.copy(); // Paper
++                canDestroy = this.player.hasCorrectToolForDrops(adjustedState); // Paper
++                itemStack.mineBlock(this.level, adjustedState, pos, this.player);
++                if (changed && canDestroy) {
++                    block.playerDestroy(this.level, this.player, pos, adjustedState, blockEntity, destroyedWith, event.isDropItems(), false); // Paper - fix drops not preventing stats/food exhaustion
++                }
++            } // CraftBukkit
++            // Publish this break independently; an outer cancellation must not consume its drops.
++            captureLevel.captureDrops = null;
++            if (event.isDropItems()) {
++                org.bukkit.craftbukkit.event.CraftEventFactory.handleBlockDropItemEvent(bblock, bState, this.player, itemsToDrop); // Paper - capture all item additions to the world
++            }
++        } finally {
++            // Leaves - restore the original world's capture even on nested breaks or exceptions.
++            captureLevel.captureDrops = previousDrops;
++        }
+-        if (event.isDropItems()) {
+-            org.bukkit.craftbukkit.event.CraftEventFactory.handleBlockDropItemEvent(bblock, bState, this.player, itemsToDrop); // Paper - capture all item additions to the world
+-        }
+ 
+         // Drop event experience
