@@ -93,6 +93,83 @@ public class RulesProbe extends JavaPlugin implements Listener {
         check(result == (veto ? 0 : 1) && catches == 1 && hook.isRemoved() != veto, "fish event veto=" + veto);
         check(exp == ref.nextInt(6) + 1 && hook.getRandom().nextLong() == ref.nextLong(), "fish stream enabled=" + enabled + " veto=" + veto);
     }
+    private int pickups;
+    private final List<ItemEntity> drops = new ArrayList<>();
+    private boolean mutate;
+    @EventHandler public void pickup(org.bukkit.event.inventory.InventoryPickupItemEvent event) {
+        pickups++;
+        event.setCancelled(cancel);
+    }
+    @EventHandler public void dropped(org.bukkit.event.entity.EntityDropItemEvent event) {
+        var entity = (ItemEntity) ((org.bukkit.craftbukkit.entity.CraftEntity) event.getItemDrop()).getHandle();
+        drops.add(entity);
+        if (mutate && drops.size() == 1) {
+            entity.getItem().shrink(6);
+            event.setCancelled(true);
+        }
+    }
+    private void oldBoxes() {
+        var cfg = LeavesConfig.modify.shulkerBox;
+        var pos = new net.minecraft.core.BlockPos(8,100,8);
+        level.setBlockAndUpdate(pos, net.minecraft.world.level.block.Blocks.HOPPER.defaultBlockState());
+        var hopper = (net.minecraft.world.level.block.entity.HopperBlockEntity) level.getBlockEntity(pos);
+        var profile = new GameProfile(UUID.randomUUID(), "ProbeChest");
+        var owner = new ServerPlayer(level.getServer(), level, profile, ClientInformation.createDefault());
+        var chest = owner.getEnderChestInventory();
+        var reporter = net.minecraft.util.ProblemReporter.DISCARDING;
+        var contents = ItemContainerContents.fromItems(List.of(new ItemStack(Items.STONE, 64)));
+        var filled = new ItemStack(Items.SHULKER_BOX);
+        filled.set(DataComponents.CONTAINER, contents);
+        for (int newLimit : List.of(1,4,16)) {
+            cfg.stackableShulkerBoxes = 16;
+            cfg.sameNbtStackable = true;
+            for (int i=0; i<27; i++) chest.setItem(i, filled.copyWithCount(16));
+            var out = net.minecraft.world.level.storage.TagValueOutput.createWithContext(reporter, level.registryAccess());
+            chest.storeAsSlots(out.list("EnderItems", ItemStackWithSlot.CODEC));
+            chest.clearContent();
+            cfg.stackableShulkerBoxes = newLimit;
+            cfg.sameNbtStackable = newLimit != 16;
+            var input = net.minecraft.world.level.storage.TagValueInput.create(reporter, level.registryAccess(), out.buildResult());
+            chest.fromSlots(input.listOrEmpty("EnderItems", ItemStackWithSlot.CODEC));
+            check(chest.getContents().stream().allMatch(s -> s.getCount() == 16 && ItemStack.isSameItemSameComponents(s, filled))
+                && !ItemEntity.areMergable(chest.getItem(0), filled), "full ender chest lower="+newLimit+" slot="+chest.getItem(0).getCount());
+        }
+        cfg.stackableShulkerBoxes = 1;
+        for (int free : List.of(5,1,0)) {
+            hopper.clearContent();
+            for (int i=0; i<5-free; i++) hopper.setItem(i, new ItemStack(Items.DIRT,64));
+            cancel = free == 0;
+            if (cancel) hopper.clearContent();
+            pickups = 0;
+            var entity = new ItemEntity(level, 8, 102, 8, filled.copyWithCount(16));
+            level.addFreshEntity(entity);
+            net.minecraft.world.level.block.entity.HopperBlockEntity.addItem(hopper, entity);
+            check(pickups == 1 && !entity.isRemoved() && entity.getItem().getCount() == 16-free
+                && hopper.getContents().stream().filter(s -> s.getCount()==1 && ItemStack.isSameItemSameComponents(s,filled)).count() == free,
+                "hopper free="+free+" veto="+cancel+" left="+entity.getItem().getCount());
+            entity.discard();
+        }
+        var empty = new SimpleContainer(2);
+        var rest = empty.addItem(filled.copyWithCount(16));
+        check(rest.getCount()==14 && empty.getItem(0).getCount()==1 && empty.getItem(1).getCount()==1,"empty slots retain excess="+rest.getCount());
+        cfg.sameNbtStackable = true;
+        cfg.stackableShulkerBoxes = 16;
+        hopper.clearContent();
+        hopper.setItem(0, filled.copyWithCount(10));
+        hopper.setMaxStackSize(3);
+        rest = net.minecraft.world.level.block.entity.HopperBlockEntity.addItem(null, hopper, filled.copyWithCount(2), null);
+        check(hopper.getItem(0).getCount()==10 && hopper.getItem(1).getCount()==2 && rest.isEmpty(), "over container cap unchanged="+hopper.getItem(0).getCount());
+        for (boolean change : List.of(false,true)) {
+            mutate = change;
+            drops.clear();
+            var box = new ItemEntity(level, 6, 100, 6, filled.copyWithCount(2));
+            ItemUtils.onContainerDestroyed(box, contents.nonEmptyItemCopyStream());
+            check(drops.size()==2 && drops.get(0).valid!=change && drops.get(1).valid,"drop events mutate="+change);
+            if (!change) owner.getInventory().add(drops.get(0).getItem());
+            check(drops.get(0).getItem().getCount()==(change?58:0) && drops.get(1).getItem().getCount()==64,"independent stone drops mutate="+change+" second="+drops.get(1).getItem().getCount());
+            drops.forEach(ItemEntity::discard);
+        }
+    }
     private void boxes() throws Exception {
         var cfg = LeavesConfig.modify.shulkerBox;
         var stack = new ItemStack(Items.SHULKER_BOX);
@@ -159,6 +236,7 @@ public class RulesProbe extends JavaPlugin implements Listener {
                     check(pick.getDamageValue() == (enabled ? 300 : pick.getMaxDamage()) && ItemStack.validateStrict(pick).isError(), "damage enabled="+enabled);
                 }
                 boxes();
+                oldBoxes();
                 for (boolean enabled : List.of(false,true)) for (boolean veto : List.of(false,true)) fishing(enabled, veto);
             }
         } catch (Throwable t) { failed = true; t.printStackTrace(); }
