@@ -1,0 +1,21 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: compat-bot <compat-bot@localhost>
+Date: Fri, 1 Jan 2027 19:17:25 +0800
+Subject: [PATCH] Load server language after Leaves settings are available
+
+---
+ net/minecraft/server/dedicated/DedicatedServer.java | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/net/minecraft/server/dedicated/DedicatedServer.java b/net/minecraft/server/dedicated/DedicatedServer.java
+index fd6823e5343685526f5502b5f9dfbac11c4c3f54..585b7349e855fe90d623b01253595500d08a6f66 100644
+--- a/net/minecraft/server/dedicated/DedicatedServer.java
++++ b/net/minecraft/server/dedicated/DedicatedServer.java
+@@ -243,6 +243,7 @@ public class DedicatedServer extends MinecraftServer implements ServerInterface
+         this.setPlayerList(new DedicatedPlayerList(this, this.registries(), this.playerDataStorage));
+         // Spigot end
+         org.leavesmc.leaves.LeavesConfig.init((java.io.File) this.options.valueOf("leaves-settings"));
++        org.leavesmc.leaves.util.ServerI18nUtil.init();
+         org.leavesmc.leaves.bytebuf.internal.InternalBytebufHandler.init();
+         this.setBotList(new org.leavesmc.leaves.bot.BotList(this));
+         this.getBotList().loadBotInfo();
