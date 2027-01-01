@@ -1,0 +1,23 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: compat-bot <compat-bot@localhost>
+Date: Fri, 1 Jan 2027 16:07:58 +0800
+Subject: [PATCH] Correct falling-block rounding just below Y zero
+
+Adapt Leaves 0093 by violetc <58360096+s-yh-china@users.noreply.github.com>.
+---
+ net/minecraft/world/entity/Entity.java | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/net/minecraft/world/entity/Entity.java b/net/minecraft/world/entity/Entity.java
+index 433b9dc4aa43b5c3c6fc6585781b273b1305183d..7e89f2dcd17a0dedc9913b927da795c12aad1558 100644
+--- a/net/minecraft/world/entity/Entity.java
++++ b/net/minecraft/world/entity/Entity.java
+@@ -5240,7 +5240,7 @@ public abstract class Entity
+             this.position = new Vec3(x, y, z);
+             } // Paper - detailed watchdog information
+             int fx = Mth.floor(x);
+-            int fy = Mth.floor(y);
++            int fy = y < 0.0 && y > -1.0E-10 && this instanceof net.minecraft.world.entity.item.FallingBlockEntity ? 0 : Mth.floor(y); // Leaves - falling block rounding at zero
+             int fz = Mth.floor(z);
+             if (fx != this.blockPosition.getX() || fy != this.blockPosition.getY() || fz != this.blockPosition.getZ()) {
+                 this.blockPosition = new BlockPos(fx, fy, fz);
