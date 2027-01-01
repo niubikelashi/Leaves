@@ -34,6 +34,25 @@ public abstract class ServerBotAction<E extends ServerBotAction<E>> {
     private int numberRemaining;
     private boolean cancel;
     private Run generation = new Run(this);
+    private java.lang.ref.WeakReference<ServerBot> owner;
+    private boolean scheduling;
+
+    // Spawn listeners can already enqueue actions before the bot appears in BotList.
+    public boolean beginScheduling() {
+        if (this.scheduling) return false;
+        ServerBot current = this.owner == null ? null : this.owner.get();
+        if (current != null && !current.isRemoved() && current.getBotActions().contains(this)) return false;
+        this.scheduling = true;
+        return true;
+    }
+
+    public void endScheduling() {
+        this.scheduling = false;
+    }
+
+    public void attachTo(ServerBot bot) {
+        this.owner = new java.lang.ref.WeakReference<>(bot);
+    }
 
     // The action and its UUID can both be reused by a synchronous listener.
     public record Run(ServerBotAction<?> action) {
