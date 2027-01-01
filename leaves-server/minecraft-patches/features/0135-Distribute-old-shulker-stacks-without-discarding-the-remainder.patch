@@ -1,0 +1,30 @@
+From c3d7b27a43cbc3240a5d34ca165186bc9e1e1858 Mon Sep 17 00:00:00 2001
+From: compat-bot <compat-bot@localhost>
+Date: Fri, 1 Jan 2027 18:57:52 +0800
+Subject: [PATCH] Distribute old shulker stacks without discarding the
+ remainder
+
+---
+ net/minecraft/world/SimpleContainer.java | 9 +++++++++
+ 1 file changed, 9 insertions(+)
+
+diff --git a/net/minecraft/world/SimpleContainer.java b/net/minecraft/world/SimpleContainer.java
+index 63d7794b..5d634de5 100644
+--- a/net/minecraft/world/SimpleContainer.java
++++ b/net/minecraft/world/SimpleContainer.java
+@@ -249,6 +249,15 @@ public class SimpleContainer implements Container, StackedContentsCompatible {
+         for (int slot = 0; slot < this.size; slot++) {
+             ItemStack targetStack = this.getItem(slot);
+             if (targetStack.isEmpty()) {
++                if (sourceStack.getItem() instanceof net.minecraft.world.item.BlockItem block
++                    && block.getBlock() instanceof net.minecraft.world.level.block.ShulkerBoxBlock) {
++                    int capacity = this.getMaxStackSize(sourceStack);
++                    if (capacity <= 0) return;
++                    if (sourceStack.getCount() > capacity) {
++                        this.setItem(slot, sourceStack.split(capacity));
++                        continue;
++                    }
++                }
+                 this.setItem(slot, sourceStack.copyAndClear());
+                 return;
+             }
