@@ -56,11 +56,26 @@ public class CommandArgument {
         }
     }
 
+    public CommandArgumentResult parseStrict(int index, String @NotNull [] args) {
+        return parse(index, args, true);
+    }
+
     public CommandArgumentResult parse(int index, String @NotNull [] args) {
+        return parse(index, args, false);
+    }
+
+    private CommandArgumentResult parse(int index, String[] args, boolean strict) {
+        if (strict && args.length - index > argumentTypes.size()) {
+            throw new IllegalArgumentException("Too many arguments");
+        }
         Object[] result = new Object[argumentTypes.size()];
         Arrays.fill(result, null);
         for (int i = index, j = 0; i < args.length && j < result.length; i++, j++) {
             result[j] = argumentTypes.get(j).parse(args[i]);
+            // Omitted slots may use defaults; malformed input must not silently select them.
+            if (strict && (result[j] == null || result[j] instanceof Number number && !Double.isFinite(number.doubleValue()))) {
+                throw new IllegalArgumentException("Invalid argument " + (j + 1));
+            }
         }
         return new CommandArgumentResult(new ArrayList<>(Arrays.asList(result)));
     }
