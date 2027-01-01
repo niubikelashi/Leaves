@@ -1,0 +1,21 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: compat-bot <compat-bot@localhost>
+Date: Fri, 1 Jan 2027 15:45:22 +0800
+Subject: [PATCH] Allow historical suction under solid covers when configured
+
+---
+ net/minecraft/world/level/block/entity/HopperBlockEntity.java | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/net/minecraft/world/level/block/entity/HopperBlockEntity.java b/net/minecraft/world/level/block/entity/HopperBlockEntity.java
+index dabfd93de904ad4e6ccfbe2114f524d0d31b0bff..7315c62343b717991396e335b1a9aafdc0aadf6d 100644
+--- a/net/minecraft/world/level/block/entity/HopperBlockEntity.java
++++ b/net/minecraft/world/level/block/entity/HopperBlockEntity.java
+@@ -556,6 +556,7 @@ public class HopperBlockEntity extends RandomizableContainerBlockEntity implemen
+             return false;
+         } else {
+             boolean isBlocked = hopper.isGridAligned()
++                && !org.leavesmc.leaves.LeavesConfig.modify.oldMC.oldHopperSuckInBehavior
+                 && blockState.isCollisionShapeFullBlock(level, blockPos)
+                 && !blockState.is(BlockTags.DOES_NOT_BLOCK_HOPPERS);
+             if (!isBlocked) {
