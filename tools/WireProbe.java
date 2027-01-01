@@ -46,7 +46,7 @@ public final class WireProbe extends JavaPlugin implements Listener {
             case DIRT -> dirt += stack.getAmount();
             default -> { return; }
         }
-        event.setCancelled(true); // Count actual spawns without item entities retriggering wires.
+        // Never cancel item spawns. Verify surviving world entities after the last pulse.
     }
 
     @EventHandler public void flow(BlockFromToEvent event) {
@@ -125,6 +125,7 @@ public final class WireProbe extends JavaPlugin implements Listener {
         level.destroyBlock(wire, true, player);
         later(15, () -> {
             check(level.getBlockState(wire).is(Blocks.TRIPWIRE) == (round >= 2), mode + " restored after shearing");
+            level.getWorld().getEntitiesByClass(org.bukkit.entity.Item.class).forEach(org.bukkit.entity.Item::remove);
             drops = hooks = flows = 0;
             cancelFlow = mode.equals("cancel");
             pulse(1);
@@ -146,6 +147,12 @@ public final class WireProbe extends JavaPlugin implements Listener {
                 }, msg);
                 if (n < 3) pulse(n + 1);
                 else {
+                    if (mode.equals("on")) {
+                        int actual = level.getWorld().getEntitiesByClass(org.bukkit.entity.Item.class).stream()
+                            .map(org.bukkit.entity.Item::getItemStack).filter(s -> s.getType() == Material.STRING)
+                            .mapToInt(org.bukkit.inventory.ItemStack::getAmount).sum();
+                        check(actual == drops && actual > 2, "live strings=" + actual);
+                    }
                     cancelFlow = false;
                     GlobalConfiguration.get().blockUpdates.disableTripwireUpdates = false;
                     if (++round < modes.length) setup();
