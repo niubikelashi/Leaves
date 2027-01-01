@@ -1,0 +1,23 @@
+From ef426aa31f84e9997db874dd43c69463e8a177df Mon Sep 17 00:00:00 2001
+From: compat-bot <compat-bot@localhost>
+Date: Fri, 1 Jan 2027 17:30:11 +0800
+Subject: [PATCH] Honor disabled updates during deferred player placement
+
+---
+ net/minecraft/world/item/ItemStack.java | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/net/minecraft/world/item/ItemStack.java b/net/minecraft/world/item/ItemStack.java
+index 1cb7382..80c34b7 100644
+--- a/net/minecraft/world/item/ItemStack.java
++++ b/net/minecraft/world/item/ItemStack.java
+@@ -491,7 +491,8 @@ public final class ItemStack implements DataComponentHolder, ItemInstance {
+                             org.leavesmc.leaves.util.BreakBedrockList.onPlayerPlacePiston(level, player, newPos);
+                         }
+ 
+-                        if (!(block.getBlock() instanceof net.minecraft.world.level.block.BaseEntityBlock)) { // Containers get placed automatically
++                        if (!(block.getBlock() instanceof net.minecraft.world.level.block.BaseEntityBlock)
++                            && !org.leavesmc.leaves.command.leaves.subcommands.BlockUpdateCommand.isNoBlockUpdate()) { // Containers get placed automatically
+                             block.onPlace(level, newPos, oldBlock, true, context);
+                         }
+ 
