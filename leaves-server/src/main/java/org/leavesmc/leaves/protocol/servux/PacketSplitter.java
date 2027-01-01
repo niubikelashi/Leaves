@@ -67,6 +67,11 @@ public class PacketSplitter {
         return READING_SESSIONS.computeIfAbsent(key, ReadingSession::new).receive(buf, maxLength);
     }
 
+    static void discard(long key) {
+        ReadingSession session = READING_SESSIONS.remove(key);
+        if (session != null && session.received != null) session.received.release();
+    }
+
     public interface IPacketSplitterHandler {
         void encode(ServerPlayer player, FriendlyByteBuf buf);
     }
@@ -104,7 +109,7 @@ public class PacketSplitter {
                 this.received = new FriendlyByteBuf(Unpooled.buffer(this.expectedSize));
             }
 
-            this.received.writeBytes(data.readBytes(data.readableBytes()));
+            this.received.writeBytes(data); // copy borrowed fragment into the longer-lived session
 
             if (this.received.writerIndex() >= this.expectedSize) {
                 READING_SESSIONS.remove(this.key);
