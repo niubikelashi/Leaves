@@ -292,7 +292,25 @@ index 2cdc301016ce073561441bf080e102cf0fc6e086..4ad051009eb5ce36e5197fbbcad32db3
          // Paper end - view distances
  
          org.leavesmc.leaves.protocol.XaeroMapProtocol.onSendWorldInfo(player); // Leaves - xaero map protocol
-@@ -1259,7 +1290,13 @@ public abstract class PlayerList {
+@@ -1183,5 +1214,6 @@
+     // CraftBukkit start
+     public ServerStatsCounter getPlayerStats(final ServerPlayer player) {
++        if (player instanceof org.leavesmc.leaves.bot.ServerBot) return new org.leavesmc.leaves.bot.BotStatsCounter(this.server);
+         GameProfile gameProfile = player.getGameProfile();
+         ServerStatsCounter playerStatsCounter = player.getStats();
+         if (playerStatsCounter == null) {
+@@ -1223,7 +1255,9 @@
+         UUID uuid = player.getUUID();
+         PlayerAdvancements result = player.getAdvancements(); // CraftBukkit
+         if (result == null) {
+-            Path uuidStatsFile = this.server.getWorldPath(LevelResource.PLAYER_ADVANCEMENTS_DIR).resolve(uuid + ".json");
++            Path uuidStatsFile = player instanceof org.leavesmc.leaves.bot.ServerBot
++                ? this.server.getWorldPath(new LevelResource("fakeplayerdata/advancements")).resolve(uuid + ".json")
++                : this.server.getWorldPath(LevelResource.PLAYER_ADVANCEMENTS_DIR).resolve(uuid + ".json");
+             result = new PlayerAdvancements(this.server.getFixerUpper(), this, this.server.getAdvancements(), uuidStatsFile, player);
+             // this.advancements.put(uuid, result); // CraftBukkit
+         }
+@@ -1259,7 +1293,13 @@ public abstract class PlayerList {
      }
  
      public @Nullable ServerPlayer getPlayer(final UUID uuid) {
