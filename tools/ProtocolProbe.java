@@ -30,6 +30,8 @@ public final class ProtocolProbe extends JavaPlugin implements Listener {
     private final List<String> messages = new ArrayList<>();
     private ServerPlayer player;
     private volatile boolean failed;
+    private ProbeConnection connection;
+    private boolean configuring;
     private int events;
     private String mode;
     private final class ProbeConnection extends BotConnection {
@@ -38,6 +40,7 @@ public final class ProtocolProbe extends JavaPlugin implements Listener {
             address = new java.net.InetSocketAddress("127.0.0.1", 12345);
         }
         @Override public <T extends PacketListener> void setupInboundProtocol(ProtocolInfo<T> info, T listener) {}
+        @Override public void setupOutboundProtocol(ProtocolInfo<?> protocol) {}
         @Override public void send(Packet<?> packet, ChannelFutureListener listener, boolean flush) {
             if (packet instanceof ClientboundCustomPayloadPacket payload) sent.add(payload);
         }
@@ -73,7 +76,8 @@ public final class ProtocolProbe extends JavaPlugin implements Listener {
         pipe.pipeline().addLast("packet_handler", new ChannelDuplexHandler());
         ChannelInitializeListenerHolder.callListeners(pipe);
         var list = level.getServer().getPlayerList();
-        list.placeNewPlayer(new ProbeConnection(), player, CommonListenerCookie.createInitial(profile, false));
+        connection = new ProbeConnection();
+        list.placeNewPlayer(connection, player, CommonListenerCookie.createInitial(profile, false));
         check(sent("minecraft:register") && sent.stream().anyMatch(p -> p.payload() instanceof CarpetPayload c && c.nbt().contains("69")), "join registration and hello");
         for (String channel : List.of("probe:plugin", "carpet:hello")) {
             Bukkit.getMessenger().registerIncomingPluginChannel(this, channel, (id, who, data) -> messages.add(id + ":" + Arrays.toString(data)));
@@ -99,6 +103,17 @@ public final class ProtocolProbe extends JavaPlugin implements Listener {
                 check(buf.readIdentifier().toString().equals("carpet:hello") && Arrays.equals(hello, io.netty.buffer.ByteBufUtil.getBytes(buf)), "wire output");
             } catch (RuntimeException e) { check(false, "wire output " + e); }
         } finally { buf.release(); }
+        for (boolean consume : List.of(true, false)) {
+            var input = ProtocolUtils.decorate(Unpooled.buffer());
+            var type = Identifier.parse("probe:body");
+            input.writeIdentifier(type).writeByte(22);
+            var decoded = (org.leavesmc.leaves.protocol.syncmatica.SyncmaticaPayload) LeavesProtocolManager.decode(Identifier.parse("syncmatica:main"), input);
+            try {
+                if (consume) check(decoded.data().readByte() == 22, "decoded Syncmatica body");
+            } finally { input.release(); }
+            check(decoded.data().refCnt() == 0, "borrowed payload released consume=" + consume);
+            if (decoded.data().refCnt() > 0) decoded.data().release();
+        }
         LeavesConfig.protocol.bborProtocol = true;
         receive("bbor:subscribe", new byte[0]);
         sent.clear();
@@ -118,7 +133,7 @@ public final class ProtocolProbe extends JavaPlugin implements Listener {
     @EventHandler public void outgoing(PacketOutEvent e) { event(e); }
     private void event(PacketEvent e) {
         events++;
-        check(e.getAudience().getPlayer() == player.getBukkitEntity() && !Bukkit.isPrimaryThread(), "audience/thread " + e.getPacketType());
+        check(e.getAudience().getPlayer() == (configuring ? null : player.getBukkitEntity()) && !Bukkit.isPrimaryThread(), "audience/thread " + e.getPacketType());
         var data = e.getBytebuf();
         data.skipBytes(1);
         if (mode.equals("cancel")) e.setCancelled(true);
@@ -162,15 +177,42 @@ public final class ProtocolProbe extends JavaPlugin implements Listener {
                 try {
                     var list = player.level().getServer().getPlayerList();
                     LeavesConfig.protocol.bborProtocol = false;
-                    list.remove(player);
+                    player.connection.switchToConfig();
                     LeavesConfig.protocol.bborProtocol = true;
                     sent.clear();
                     list.reloadResources();
                     check(!sent("bbor:structure_list_sync_v1"), "leave clears raw subscription");
-                    finish(null);
+                    configuring = true;
+                    Bukkit.getScheduler().runTaskAsynchronously(this, this::stage);
                 } catch (Throwable t) { finish(t); }
             });
         } catch (Throwable t) { Bukkit.getScheduler().runTask(this, () -> finish(t)); }
+    }
+    private void stage() {
+        try {
+            mode = "edit";
+            events = 0;
+            LeavesConfig.mics.leavesPacketEvent = true;
+            var data = new DiscardedPayload(Identifier.parse("probe:plugin"), new byte[]{1, 2});
+            pipe.writeInbound(new ServerboundCustomPayloadPacket(data));
+            pipe.writeOutbound(new ClientboundCustomPayloadPacket(data));
+            ServerboundCustomPayloadPacket in = pipe.readInbound();
+            ClientboundCustomPayloadPacket out = pipe.readOutbound();
+            check(events == 2 && ((DiscardedPayload)in.payload()).data()[1] == 9 && ((DiscardedPayload)out.payload()).data()[1] == 9, "duplex reconfiguration=" + configuring);
+        } catch (Throwable t) { Bukkit.getScheduler().runTask(this, () -> finish(t)); return; }
+        finally { LeavesConfig.mics.leavesPacketEvent = false; }
+        Bukkit.getScheduler().runTask(this, () -> {
+            try {
+                var level = player.level();
+                var list = level.getServer().getPlayerList();
+                if (!configuring) { list.remove(player); finish(null); return; }
+                configuring = false;
+                var profile = player.getGameProfile();
+                player = new ServerPlayer(level.getServer(), level, profile, ClientInformation.createDefault());
+                list.placeNewPlayer(connection, player, CommonListenerCookie.createInitial(profile, false));
+                Bukkit.getScheduler().runTaskAsynchronously(this, this::stage);
+            } catch (Throwable t) { finish(t); }
+        });
     }
     @Override public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         try { gameplay(); } catch (Throwable t) { finish(t); }
