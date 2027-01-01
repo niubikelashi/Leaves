@@ -154,6 +154,9 @@ public class MotionProbe extends JavaPlugin implements Listener {
             rider.snapTo(6, 100, 6);
             level.addFreshEntity(rider);
             if (!rider.startRiding(vehicle, true, false)) throw new AssertionError("mount failed");
+            rider.setYRot(-35);
+            rider.setXRot(10);
+            rider.setDeltaMovement(-.15, .04, .075);
         }
         var v = new Vec3(.25, .1, -.125);
         vehicle.setDeltaMovement(v);
@@ -174,6 +177,13 @@ public class MotionProbe extends JavaPlugin implements Listener {
         check((cancel ? moved == null && !vehicle.isRemoved() : moved != null && moved.level() == target && moved.getDeltaMovement().distanceTo(expected) < 1E-5
                 && Math.abs(moved.getYRot() - (turn && !legacy ? 110 : 20)) < .01) && result.isVehicle() == passenger,
             "portal on=" + on + " turn=" + turn + " cart=" + cart + " rider=" + passenger + " veto=" + cancel + " final=" + result.getDeltaMovement() + " yaw=" + result.getYRot());
+        if (passenger) {
+            var rider = result.getFirstPassenger();
+            Vec3 expectedRider = turn ? new Vec3(-.075, .04, -.15) : new Vec3(-.15, .04, .075);
+            check(rider != null && rider.getVehicle() == result && rider.level() == target && rider.getDeltaMovement().distanceTo(expectedRider) < 1E-5
+                    && Math.abs(rider.getYRot() - (turn ? 55 : -35)) < .01 && Math.abs(rider.getXRot() - 10) < .01,
+                "passenger old=" + on + " turn=" + turn + (rider == null ? " missing" : " final=" + rider.getDeltaMovement() + " yaw=" + rider.getYRot() + " pitch=" + rider.getXRot()));
+        }
         for (var rider : result.getPassengers()) rider.discard();
         result.discard();
     }
@@ -199,7 +209,10 @@ public class MotionProbe extends JavaPlugin implements Listener {
             anvil(true, true, Blocks.ANVIL);
             anvil(true, false, Blocks.SAND);
             blast(true, true);
-            portal(true, true, true, true, false);
+            for (boolean on : new boolean[]{false, true}) {
+                portal(on, false, true, true, false);
+                portal(on, true, true, true, false);
+            }
             portal(true, true, true, false, true);
             firework(false, false);
             firework(true, false);
