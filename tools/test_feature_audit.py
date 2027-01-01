@@ -8,6 +8,25 @@ TABLE = ROOT / 'docs/feature-audit-26.4.1.md'
 
 
 class AuditTest(unittest.TestCase):
+    def test_version_file_patch(self):
+        import feature_audit as audit
+        key = 'leaves-server/paper-patches/files/src/main/java/com/destroystokyo/paper/PaperVersionFetcher.java.patch'
+        self.assertEqual(audit.inventory(ROOT).get('files'), {key: 'Paper'})
+        row = self.patch_row(key)
+        for evidence in ['fetchDistanceFromGitHub', 'PaperVersionFetcher.java:228', 'LeavesVersionFetcher.java:66']:
+            self.assertIn(evidence, row)
+
+    def patch_row(self, key):
+        rows = [line for line in TABLE.read_text(encoding='utf8').splitlines() if line.startswith(f'| `{key}` |')]
+        self.assertEqual(len(rows), 1, key)
+        return rows[0]
+
+    def test_limiter_semantics(self):
+        row = self.patch_row('leaves-server/minecraft-patches/features/0006-Player-operation-limiter.patch')
+        for evidence in ['94–98', 'ServerPlayerGameMode.java', 'MINE', '230–236', 'BlockItem.java', 'PLACE', '0035:', '撤销']:
+            self.assertIn(evidence, row)
+        self.assertNotIn('NeutralMob.java', row)
+
     def test_inventory(self):
         self.assertTrue(TABLE.is_file(), 'missing baseline audit table')
         import feature_audit as audit
