@@ -112,6 +112,7 @@ def inventory(root: Path) -> dict:
         elif '/features/' in path:
             active[path] = 'API' if path.startswith('leaves-api/') else ('MC' if '/minecraft-' in path else 'Paper')
     return {'deferred': deferred, 'active': active,
+            'files': {p: 'Paper' for p in src if p.startswith('leaves-server/paper-patches/files/') and p.endswith('.patch')},
             'config': {key: field for key, field, _ in configs(src[CONFIG])},
             'metadata': {'config-version': 'CURRENT_CONFIG_VERSION'},
             'command': dict(commands(old, src)),
@@ -195,6 +196,39 @@ def references(root, src):
     return refs
 
 
+# Only the fixed baseline is indexed. A confirmed defect must not inherit a
+# surviving hunk from an unrelated feature in the same patch.
+ANCHORS = {
+    'API0002': [(44, 'isShrink')], 'API0003': [(21, 'getBotManager')],
+    'API0004': [(16, 'getPhotographerManager')], 'API0007': [(53, 'getRewardExp')],
+    'Paper0002': [(14, 'LeavesProtocolManager.init')],
+    'Paper0003': [(79, 'getBotManager'), (133, 'CraftBot')],
+    'Paper0013': [(84, 'getBotManager'), (112, 'CraftBot')],
+    'Paper0010': [(48, 'getPhotographerManager')], 'Paper0014': [(24, 'event.getRewardExp')],
+    'MC0002': [(27, 'LeavesConfig.init')], 'MC0004': [(43, 'handleTick'), (136, 'handlePlayerJoin')],
+    'MC0006': [(98, 'Operation.MINE'), (236, 'Operation.PLACE')],
+    'MC0007': [(15, 'ServerBot')], 'MC0010': [(24, 'event.isShrink')],
+    'MC0014': [(19, 'stringTripwireHookDuplicate')], 'MC0046': [(13, 'LeavesConfig.init')],
+    'MC0071': [(140, 'ServerPhotographer')], 'MC0075': [(49, 'woolHopperCounter')],
+    'MC0094': [(18, 'InternalBytebufHandler.updatePlayer')], 'MC0110': [(16, 'forceUseEventDropStatus')],
+}
+
+
+def confirmed_origin(key, layer, text):
+    lines = text.splitlines()
+    anchors = []
+    for n, symbol in ANCHORS[layer + Path(key).name[:4]]:
+        if symbol not in lines[n - 1] or lines[n - 1][:1] not in ('+', '-'):
+            raise ValueError(f'Invalid semantic anchor: {key}:{n} {symbol}')
+        target = next(line.rsplit('/', 1)[-1] for line in reversed(lines[:n]) if line.startswith('diff --git '))
+        span = str(n)
+        if symbol.startswith('Operation.'):
+            start = next(i for i in range(n, 0, -1) if 'LeavesConfig.modify.playerOperationLimiter' in lines[i-1])
+            span = f'{start}–{n}'
+        anchors.append(f'{span} → {target} {symbol}')
+    return key + ':' + '；'.join(anchors)
+
+
 def patch_evidence(root, src, data):
     # Match concrete added lines against the *final* Git tree, not other hunks.
     targets = defaultdict(set)
@@ -206,6 +240,10 @@ def patch_evidence(root, src, data):
         names = set(git(root / folder, 'ls-tree', '-r', '--name-only', tree).decode().splitlines())
         trees[layer] = files(root / folder, tree, *sorted(names & paths))
     for key, layer in (data['deferred'] | data['active']).items():
+        issue = finding(key)
+        if issue and issue[1] in ('缺失', '部分'):
+            yield key, (confirmed_origin(key, layer, src[key]), issue[0])
+            continue
         target = ''
         edits = []
         for n, line in enumerate(src[key].splitlines(), 1):
@@ -242,7 +280,7 @@ def render(root):
              '运行 `python -B tools/test_feature_audit.py` 检查归属；保有下列基线 Git 树时 `python -B tools/feature_audit.py` 可重建。',
              *[f'- {layer}/ = `{folder}`，tree `{tree}`' for layer, (folder, tree) in TREES.items()],
              '- 自有实现相对 `' + SERVER + '`。服务端 jar 26.4.1-DEV-bec60fb，SHA256 `4be0b72e45765035804c191c16978439e955aa017d4a13432e37a4175ee33699`，仅有 LeavesCommand 及五个子命令类，无 bot 包；无插件实服 bot list/create 均 Unknown。',
-             '- 延期 MC 109、Paper 4；入队 API 9、Paper 15、MC 46。按完整路径区分重复 0044；不含构建及 files 补丁。旧行为取原补丁标题和标出行。逐行匹配只给出定位样本，删除、上游替代、可达性及语义需按入口验证。',
+             '- 延期 MC 109、Paper 4；入队 API 9、Paper 15、MC 46。按完整路径区分重复 0044；不含构建脚本；另列 Paper 文件补丁 1 项。旧行为取原补丁标题和标出行。逐行匹配只给出定位样本，删除、上游替代、可达性及语义需按入口验证。',
              '- D=延期、A=入队，后缀 +/− 为该队列补丁中字段的增删，非最终状态。反射：LeavesConfig.java:88–93 → config/GlobalConfigManager.java:21,33,60–81 → config/VerifiedConfig.java:67。按类别实例和注解构造全路径；TransferConfig 是迁移别名。misc 对应 mics，minecraft-old 对应 oldMC，多个 enable、protocol 不能按尾名合并。校验器、别名和间接调用可能不在直接读点内。',
              '- 配置需保存、重启、检查读回及真实行为；协议项先复测 REG-PROTO。API 按公开类型（含其成员）及 Bukkit 扩展分组，事件需监听触发和取消，不能以接口存在代替实现。REG 编号按缺口归并，同组逐行执行。', '']
 
@@ -268,6 +306,19 @@ def render(root):
                      'API': '编译插件并核对运行时接口与实现'}[layer]
             row(key, title + '/' + layer, origin, final, probe + '：' + Path(key).stem)
         lines.append('')
+    section('文件补丁（不计入功能队列）')
+    for key, layer in data['files'].items():
+        folder, tree = TREES[layer]
+        path = key.split('/files/')[1].removesuffix('.patch')
+        target = files(root / folder, tree, path)[path].splitlines()
+        if not ('fetchDistanceFromGitHub(final String repo' in target[231]
+                and 'formatted(repo, branch, hash)' in target[233]
+                and 'fetchDistanceFromGitHub(repo,' in src[SERVER + 'util/LeavesVersionFetcher.java'].splitlines()[65]):
+            raise ValueError(f'Unverified version lookup path: {key}')
+        row(key, '文件/' + layer, key + ':8–17 fetchDistanceFromGitHub 支持指定仓库',
+            'util/LeavesVersionFetcher.java:66 → PaperVersionFetcher.java:228–234，三参重载以 repo 查询提交距离',
+            '模拟前两级查询失败，核对 /version 回退使用实际仓库、分支和提交')
+    lines.append('')
     section('配置')
     row('config-version', '元数据', 'LeavesConfig.java:59', 'LeavesConfig.java:88', '升级旧配置并检查版本')
     indirect = {
