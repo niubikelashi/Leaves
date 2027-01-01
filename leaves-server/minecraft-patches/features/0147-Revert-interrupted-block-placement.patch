@@ -1,0 +1,48 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: compat-bot <compat-bot@localhost>
+Date: Sat, 2 Jan 2027 02:09:00 +0800
+Subject: [PATCH] Revert captured block placements interrupted by suppression
+
+---
+diff --git a/net/minecraft/world/item/ItemStack.java b/net/minecraft/world/item/ItemStack.java
+--- a/net/minecraft/world/item/ItemStack.java
++++ b/net/minecraft/world/item/ItemStack.java
+@@ -415,10 +415,15 @@
+             List<net.minecraft.world.entity.item.ItemEntity> capturedDrops; // Paper - Don't leak drops of reverted block changes
+             org.bukkit.TreeType treeType;
+             InteractionResult result;
++            org.leavesmc.leaves.util.UpdateSuppressionException interruptedPlacement = null;
+             try {
+                 result = shaved == null ? usedItem.useOn(context)
+                     : level.setBlock(pos, shaved, net.minecraft.world.level.block.Block.UPDATE_ALL_IMMEDIATE)
+                         ? InteractionResult.SUCCESS_SERVER : InteractionResult.FAIL;
++            } catch (org.leavesmc.leaves.util.UpdateSuppressionException failure) {
++                if (!(usedItem instanceof BlockItem) || level.capturedBlockStates.isEmpty()) throw failure;
++                interruptedPlacement = failure;
++                result = InteractionResult.FAIL;
+             } finally {
+                 level.captureBlockStates = false;
+                 level.captureTreeGeneration = false;
+@@ -442,6 +447,22 @@
+             this.setCount(previousCount);
+             this.restorePatch(previousPatch);
+ 
++            if (interruptedPlacement != null) {
++                // The item did not finish. Do not synthesize a successful placement or publish captured drops.
++                for (var snapshot : capturedBlockStates.reversed()) {
++                    try {
++                        snapshot.revertPlace(true);
++                    } catch (RuntimeException rollbackFailure) {
++                        if (rollbackFailure != interruptedPlacement) interruptedPlacement.addSuppressed(rollbackFailure);
++                    }
++                }
++                interruptedPlacement.provideBlock(level, pos, level.getBlockState(pos).getBlock());
++                if (player instanceof net.minecraft.server.level.ServerPlayer serverPlayer) {
++                    interruptedPlacement.providePlayer(serverPlayer);
++                }
++                throw interruptedPlacement;
++            }
++
+             if (result.consumesAction() && isBonemeal && !capturedBlockStates.isEmpty()) {
+                 org.bukkit.Location location = org.bukkit.craftbukkit.util.CraftLocation.toBukkit(pos, level);
+                 org.bukkit.event.world.StructureGrowEvent structureEvent = null;
