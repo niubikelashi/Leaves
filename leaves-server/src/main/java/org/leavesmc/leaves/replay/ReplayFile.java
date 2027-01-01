@@ -42,7 +42,7 @@ final class ReplayFile {
         duration = timestamp;
     }
 
-    void finish(Path destination, String serverName, boolean save) throws IOException {
+    void finish(Path destination, String id, String serverName, boolean save) throws IOException {
         try {
             frames.close();
             if (!save) return;
@@ -50,6 +50,8 @@ final class ReplayFile {
             var metadata = Map.of("singleplayer", false, "serverName", serverName, "duration", duration,
                 "date", date, "mcversion", version.name(), "fileFormat", "MCPR", "fileFormatVersion", 14,
                 "protocol", version.protocolVersion(), "generator", "Leaves", "players", players);
+            boolean automatic = destination == null;
+            if (automatic) destination = Path.of("replay", id + ".mcpr");
             Path parent = destination.toAbsolutePath().getParent();
             Files.createDirectories(parent);
             Path archive = Files.createTempFile(parent, "leaves-", ".part");
@@ -62,7 +64,13 @@ final class ReplayFile {
                     zip.putNextEntry(new ZipEntry("metaData.json"));
                     zip.write(new Gson().toJson(metadata).getBytes(StandardCharsets.UTF_8));
                 }
-                Files.move(archive, destination);
+                // Serialize only publication: two asynchronous saves may finish together.
+                synchronized (ReplayFile.class) {
+                    if (automatic && Files.exists(destination, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                        destination = parent.resolve(id + "-" + UUID.randomUUID() + ".mcpr");
+                    }
+                    Files.move(archive, destination);
+                }
             } finally {
                 Files.deleteIfExists(archive);
             }
