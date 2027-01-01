@@ -1,0 +1,23 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: compat-bot <compat-bot@localhost>
+Date: Fri, 1 Jan 2027 14:59:30 +0800
+Subject: [PATCH] Allow budding amethyst to move without relaxing piston protections
+
+
+diff --git a/net/minecraft/world/level/block/state/BlockBehaviour.java b/net/minecraft/world/level/block/state/BlockBehaviour.java
+index 6f6e734f85459915f970652e56e6f2cf98a06904..2aef4c8e4da8cb132c75300768a49ffce713fabb 100644
+--- a/net/minecraft/world/level/block/state/BlockBehaviour.java
++++ b/net/minecraft/world/level/block/state/BlockBehaviour.java
+@@ -852,7 +852,11 @@ public abstract class BlockBehaviour implements FeatureElement {
+         }
+ 
+         public PushReaction getPistonPushReaction() {
+-            return !this.isDestroyable() ? PushReaction.IMMOVEABLE : this.pushReaction; // Paper - Protect Bedrock and End Portal/Frames from being destroyed
++            if (!this.isDestroyable()) return PushReaction.IMMOVEABLE; // Paper - Protect Bedrock and End Portal/Frames from being destroyed
++            if (this.getBlock() == Blocks.BUDDING_AMETHYST && org.leavesmc.leaves.LeavesConfig.modify.movableBuddingAmethyst) {
++                return PushReaction.PUSH_PULL;
++            }
++            return this.pushReaction;
+         }
+ 
+         public boolean isSolidRender() {
