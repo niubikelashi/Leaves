@@ -84,6 +84,7 @@ public class BotRemoveCommand implements LeavesSubcommand {
             }
             bot.removeTaskId = Bukkit.getScheduler().runTaskLater(MinecraftInternalPlugin.INSTANCE, () -> {
                 bot.removeTaskId = -1;
+                if (!BotList.canControl(sender) || botList.getBot(bot.getUUID()) != bot) return;
                 botList.removeBot(bot, BotRemoveEvent.RemoveReason.COMMAND, sender, false);
             }, time).getTaskId();
 
