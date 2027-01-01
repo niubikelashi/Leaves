@@ -14,7 +14,6 @@ import org.leavesmc.leaves.command.CommandArgumentType;
 import org.leavesmc.leaves.entity.bot.actions.CraftLookAction;
 
 import java.text.DecimalFormat;
-import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Stream;
 
@@ -28,10 +27,14 @@ public class ServerLookAction extends ServerBotAction<ServerLookAction> {
 
     public ServerLookAction() {
         super("look", CommandArgument.of(CommandArgumentType.STRING, CommandArgumentType.DOUBLE, CommandArgumentType.DOUBLE), ServerLookAction::new);
-        this.setSuggestion(0, (sender, arg) -> sender instanceof Player player ?
-            Pair.of(Stream.concat(Arrays.stream(MinecraftServer.getServer().getPlayerNames()), Stream.of(DF.format(player.getX()))).toList(), "<Player>|<X>") :
-            Pair.of(Stream.concat(Arrays.stream(MinecraftServer.getServer().getPlayerNames()), Stream.of("0")).toList(), "<Player>|<X>")
-        );
+        this.setSuggestion(0, (sender, arg) -> {
+            MinecraftServer server = MinecraftServer.getServer();
+            Stream<String> names = Stream.concat(server.getPlayerList().getPlayers().stream(), server.getBotList().bots.stream())
+                .filter(target -> !(sender instanceof Player viewer) || viewer.canSee(target.getBukkitEntity()))
+                .map(target -> target.getGameProfile().name());
+            String x = sender instanceof Player player ? DF.format(player.getX()) : "0";
+            return Pair.of(Stream.concat(names, Stream.of(x)).toList(), "<Player>|<X>");
+        });
         this.setSuggestion(1, (sender, arg) -> sender instanceof Player player ? Pair.of(List.of(DF.format(player.getY())), "<Y>") : Pair.of(List.of("0"), "<Y>"));
         this.setSuggestion(2, (sender, arg) -> sender instanceof Player player ? Pair.of(List.of(DF.format(player.getZ())), "<Z>") : Pair.of(List.of("0"), "<Z>"));
     }
