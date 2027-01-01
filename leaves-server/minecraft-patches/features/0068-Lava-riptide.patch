@@ -1,0 +1,43 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: compat-bot <compat-bot@localhost>
+Date: Fri, 1 Jan 2027 15:19:08 +0800
+Subject: [PATCH] Allow Riptide in lava at use and release while respecting
+ rider and event checks
+
+---
+ net/minecraft/world/item/TridentItem.java | 8 ++++++--
+ 1 file changed, 6 insertions(+), 2 deletions(-)
+
+diff --git a/net/minecraft/world/item/TridentItem.java b/net/minecraft/world/item/TridentItem.java
+index 50be444f616697247367dee443e17cc1a1ce3c98..a00817e70c5b38028f7079dfb852ab23b3976000 100644
+--- a/net/minecraft/world/item/TridentItem.java
++++ b/net/minecraft/world/item/TridentItem.java
+@@ -71,7 +71,7 @@ public class TridentItem extends Item implements ProjectileItem {
+             }
+ 
+             float riptideStrength = EnchantmentHelper.getTridentSpinAttackStrength(itemStack, player);
+-            if (!(riptideStrength > 0.0F) || player.isInWaterOrRain() && !player.isPassenger()) {
++            if (!(riptideStrength > 0.0F) || canUseRiptide(player) && !player.isPassenger()) {
+                 if (itemStack.nextDamageWillBreak()) {
+                     return false;
+                 }
+@@ -146,6 +146,10 @@ public class TridentItem extends Item implements ProjectileItem {
+         }
+     }
+ 
++    private static boolean canUseRiptide(final Player player) {
++        return player.isInWaterOrRain() || (org.leavesmc.leaves.LeavesConfig.modify.lavaRiptide && !player.isPassenger() && player.isInLava());
++    }
++
+     @Override
+     public InteractionResult use(final Level level, final Player player, final InteractionHand hand) {
+         ItemStack itemInHand = player.getItemInHand(hand);
+@@ -153,7 +157,7 @@ public class TridentItem extends Item implements ProjectileItem {
+             return InteractionResult.FAIL;
+         }
+ 
+-        if (EnchantmentHelper.getTridentSpinAttackStrength(itemInHand, player) > 0.0F && !player.isInWaterOrRain()) {
++        if (EnchantmentHelper.getTridentSpinAttackStrength(itemInHand, player) > 0.0F && !canUseRiptide(player)) {
+             return InteractionResult.FAIL;
+         }
+ 
