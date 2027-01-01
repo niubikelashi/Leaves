@@ -99,9 +99,11 @@ public record BotCreateState(String realName, String name, String skinName, Stri
         }
 
         public void spawnWithSkin(Consumer<Bot> consumer) {
+            long generation = server.getBotList().generation();
             Bukkit.getScheduler().runTaskAsynchronously(MinecraftInternalPlugin.INSTANCE, () -> {
                 this.mojangAPISkin();
                 Bukkit.getScheduler().runTask(MinecraftInternalPlugin.INSTANCE, () -> {
+                    if (generation != server.getBotList().generation()) return;
                     CraftBot bot = this.spawn();
                     if (bot != null && consumer != null) {
                         consumer.accept(bot);
