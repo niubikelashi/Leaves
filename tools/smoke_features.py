@@ -35,7 +35,7 @@ def install_probe(work: Path, name: str) -> None:
 
 
 def run_case(jar: Path, case: str) -> None:
-    if case not in ('wire', 'bot', 'resident', 'lifecycle'):
+    if case not in ('wire', 'bot', 'resident', 'lifecycle', 'storage'):
         raise ValueError(case)
     work = Path(tempfile.mkdtemp(prefix='leaves-' + case + '-', dir=BASE)).resolve()
     print(work, hashlib.sha256(jar.read_bytes()).hexdigest(), flush=True)
@@ -47,14 +47,20 @@ def run_case(jar: Path, case: str) -> None:
     java = [JAVA / 'java', '-Xms512M', '-Xmx2G', '-Dterminal.jline=false', '-Dterminal.ansi=false',
             '-Dhttps.proxyHost=127.0.0.1', '-Dhttps.proxyPort=1', '-Dstdout.encoding=UTF-8']
     subprocess.run([*java, '-Dpaperclip.patchonly=true', '-jar', 'server.jar'], cwd=work, check=True, timeout=120)
-    install_probe(work, {'wire': 'WireProbe', 'lifecycle': 'BotLifecycleProbe'}.get(case, 'BotProbe'))
-    if case == 'resident':
+    install_probe(work, {'wire': 'WireProbe', 'lifecycle': 'BotLifecycleProbe', 'storage': 'BotStorageProbe'}.get(case, 'BotProbe'))
+    if case == 'storage':
+        for phase in ('save', 'paused', 'resume'):
+            (work / 'leaves.yml').write_text('settings:\n  modify:\n    fakeplayer:\n      prefix: Z\n      suffix: X\n      manual-save-and-load: true\n      resident-fakeplayer: ' + str(phase != 'paused').lower() + '\n')
+            run_server(work, java, phase)
+            for folder, pattern in [('data', '*.dat'), ('stats', '*.json'), ('advancements', '*.json')]:
+                assert all(f.name == 'ZKeepX.json' and folder == 'stats' for f in (work / 'world/players' / folder).glob(pattern))
+    elif case == 'resident':
         for phase, enabled, resident in [('save', True, True), ('disabled', False, True), ('resume', True, True), ('empty', True, False), ('empty', True, True)]:
             config = work / 'leaves.yml'
             config.write_text(f'settings:\n  modify:\n    fakeplayer:\n      enable: {str(enabled).lower()}\n      resident-fakeplayer: {str(resident).lower()}\n      limit: 1\n')
             run_server(work, java, phase + str(int(resident)))
             assert ('      enable: ' + str(enabled).lower()) in config.read_text(encoding='utf-8')
-            assert not list((work / 'world/playerdata').glob('*.dat'))
+            assert not list((work / 'world/players/data').glob('*.dat'))
     else:
         run_server(work, java, '')
 
@@ -92,8 +98,8 @@ def run_server(work, java, phase):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('case', choices=['wire', 'bot', 'resident', 'lifecycle', 'all'])
+    parser.add_argument('case', choices=['wire', 'bot', 'resident', 'lifecycle', 'storage', 'all'])
     parser.add_argument('--jar', type=Path, default=SERVER / 'build/libs/leaves-leavesclip-26.4.1-R0.1-SNAPSHOT.jar')
     args = parser.parse_args()
-    for case in (('wire', 'bot', 'resident', 'lifecycle') if args.case == 'all' else (args.case,)):
+    for case in (('wire', 'bot', 'resident', 'lifecycle', 'storage') if args.case == 'all' else (args.case,)):
         run_case(args.jar, case)
