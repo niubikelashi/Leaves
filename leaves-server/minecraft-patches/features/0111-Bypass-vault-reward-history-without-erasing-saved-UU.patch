@@ -1,0 +1,31 @@
+From 19783e8ce3f25193c0e11270e37605fb37d4376d Mon Sep 17 00:00:00 2001
+From: compat-bot <compat-bot@localhost>
+Date: Fri, 1 Jan 2027 17:48:56 +0800
+Subject: [PATCH 111/117] Bypass vault reward history without erasing saved
+ UUIDs
+
+---
+ .../world/level/block/entity/vault/VaultServerData.java        | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/net/minecraft/world/level/block/entity/vault/VaultServerData.java b/net/minecraft/world/level/block/entity/vault/VaultServerData.java
+index fe482c2..2c144fe 100644
+--- a/net/minecraft/world/level/block/entity/vault/VaultServerData.java
++++ b/net/minecraft/world/level/block/entity/vault/VaultServerData.java
+@@ -59,7 +59,7 @@ public class VaultServerData {
+     }
+ 
+     boolean hasRewardedPlayer(final Player player) {
+-        return this.rewardedPlayers.contains(player.getUUID());
++        return !org.leavesmc.leaves.LeavesConfig.modify.disableVaultBlacklist && this.rewardedPlayers.contains(player.getUUID());
+     }
+ 
+     @VisibleForTesting
+@@ -68,6 +68,7 @@ public class VaultServerData {
+         addToRewardedPlayers(player.getUUID());
+     }
+     public boolean addToRewardedPlayers(final java.util.UUID player) {
++        if (org.leavesmc.leaves.LeavesConfig.modify.disableVaultBlacklist) return false;
+         final boolean removed = this.rewardedPlayers.add(player);
+     // Paper end - Vault API
+         if (this.rewardedPlayers.size() > 128) {
