@@ -1,0 +1,21 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: compat-bot <compat-bot@localhost>
+Date: Fri, 1 Jan 2027 17:13:30 +0800
+Subject: [PATCH] Expire piston attribution each tick
+
+---
+ net/minecraft/server/MinecraftServer.java | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/net/minecraft/server/MinecraftServer.java b/net/minecraft/server/MinecraftServer.java
+index 2b14ffb46ef0f4a4792c610c82fdc9633474a56e..a728029447a81346c4093fb6544ec43a24cf6573 100644
+--- a/net/minecraft/server/MinecraftServer.java
++++ b/net/minecraft/server/MinecraftServer.java
+@@ -1652,6 +1652,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+         // Paper start - Server Tick Events
+         long endTime = System.nanoTime();
+         long remaining = this.nextTickTimeNanos - endTime;
++        org.leavesmc.leaves.util.BreakBedrockList.endTick();
+         new com.destroystokyo.paper.event.server.ServerTickEndEvent(this.tickCount, ((double)(endTime - this.currentTickStart) / 1000000D), remaining).callEvent();
+         // Paper end - Server Tick Events
+         this.server.spark.tickEnd(((double)(endTime - this.currentTickStart) / 1000000D)); // Paper - spark
