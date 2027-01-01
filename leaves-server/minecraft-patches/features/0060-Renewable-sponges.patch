@@ -1,0 +1,39 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: compat-bot <compat-bot@localhost>
+Date: Fri, 1 Jan 2027 14:59:30 +0800
+Subject: [PATCH] Convert lightning-struck guardians only after event and spawn approval
+
+
+diff --git a/net/minecraft/world/entity/monster/Guardian.java b/net/minecraft/world/entity/monster/Guardian.java
+index 46771cb4d6c0ca04066670749b8249d2b62fd625..9032af6f93e854f3186f820ab1c5974c9f149f2e 100644
+--- a/net/minecraft/world/entity/monster/Guardian.java
++++ b/net/minecraft/world/entity/monster/Guardian.java
+@@ -69,6 +69,28 @@ public class Guardian extends Monster {
+         this.clientSideTailAnimationO = this.clientSideTailAnimation;
+     }
+ 
++    // Leaves - do not discard the guardian when a plugin rejects the conversion or spawn.
++    @Override
++    public void thunderHit(final net.minecraft.server.level.ServerLevel level, final net.minecraft.world.entity.LightningBolt bolt) {
++        if (!org.leavesmc.leaves.LeavesConfig.modify.renewableSponges || this instanceof ElderGuardian || !this.isAlive()) {
++            super.thunderHit(level, bolt);
++            return;
++        }
++        ElderGuardian elder = new ElderGuardian(net.minecraft.world.entity.EntityTypes.ELDER_GUARDIAN, level);
++        elder.snapTo(this.getX(), this.getY(), this.getZ(), this.getYRot(), this.getXRot());
++        elder.finalizeSpawn(level, level.getCurrentDifficultyAt(elder.blockPosition()), EntitySpawnReason.CONVERSION, null);
++        elder.setNoAi(this.isNoAi());
++        elder.setCustomName(this.getCustomName());
++        elder.setCustomNameVisible(this.isCustomNameVisible());
++        if (org.bukkit.craftbukkit.event.CraftEventFactory.callEntityZapEvent(this, bolt, elder).isCancelled()
++            || org.bukkit.craftbukkit.event.CraftEventFactory.callEntityTransformEvent(this, elder, org.bukkit.event.entity.EntityTransformEvent.TransformReason.LIGHTNING).isCancelled()) {
++            return;
++        }
++        if (this.isAlive() && this.level() == level && level.addFreshEntity(elder, org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.LIGHTNING)) {
++            this.discard(org.bukkit.event.entity.EntityRemoveEvent.Cause.TRANSFORMATION);
++        }
++    }
++
+     @Override
+     protected void registerGoals() {
+         MoveTowardsRestrictionGoal goal = new MoveTowardsRestrictionGoal(this, 1.0);
