@@ -117,7 +117,6 @@ public class ServerBot extends ServerPlayer {
         this.notSleepTicks = 0;
         this.fauxSleeping = LeavesConfig.modify.fakeplayer.inGame.canSkipSleep;
         this.getBukkitEntity().setSimulationDistance(LeavesConfig.modify.fakeplayer.inGame.getSimulationDistance(this));
-        this.setClientLoaded(true);
     }
 
     @Override
@@ -137,8 +136,8 @@ public class ServerBot extends ServerPlayer {
 
         this.gameMode.tick();
         this.wardenSpawnTracker.tick();
-        if (this.getInvulnerableTime() > 0) {
-            this.setInvulnerableTime(this.getInvulnerableTime() - 1);
+        if (this.damageCooldownTime > 0) {
+            --this.damageCooldownTime;
         }
         if (this.spawnInvulnerableTime > 0) {
             --this.spawnInvulnerableTime; // Leaves - spawn invulnerable time
