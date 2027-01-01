@@ -1,0 +1,69 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves <leaves@localhost>
+Date: Fri, 1 Jan 2027 12:25:00 +0800
+Subject: [PATCH] 0050-Wool-hopper-counter
+
+
+diff --git a/net/minecraft/world/level/block/entity/HopperBlockEntity.java b/net/minecraft/world/level/block/entity/HopperBlockEntity.java
+--- a/net/minecraft/world/level/block/entity/HopperBlockEntity.java
++++ b/net/minecraft/world/level/block/entity/HopperBlockEntity.java
+@@ -187,6 +187,31 @@
+         }
+ 
+         if (!entity.isOnCooldown() && state.getValue(HopperBlock.ENABLED)) {
++            // Leaves - use the actual hopper and let Paper handle extraction and plugin cancellation.
++            if (org.leavesmc.leaves.util.HopperCounter.isEnabled()) {
++                BlockPos target = pos.relative(state.getValue(HopperBlock.FACING));
++                var counter = org.leavesmc.leaves.util.HopperCounter.forWool(level, target);
++                if (counter != null) {
++                    boolean counted = entity.countContents(level, counter);
++                    boolean pulled = action.getAsBoolean();
++                    boolean fast = org.leavesmc.leaves.LeavesConfig.modify.hopperCounter.unlimitedSpeed;
++                    // A veto can return true without moving items: stop unless there was real progress.
++                    for (int i = 0; fast && pulled && i < Short.MAX_VALUE; i++) {
++                        if (entity.isRemoved() || level.getBlockState(pos) != state
++                            || !org.leavesmc.leaves.util.HopperCounter.isEnabled()
++                            || org.leavesmc.leaves.util.HopperCounter.forWool(level, target) != counter
++                            || !entity.countContents(level, counter)) break;
++                        counted = true;
++                        pulled = suckInItems(level, entity);
++                    }
++                    if (counted || pulled) {
++                        if (!entity.isOnCooldown()) entity.setCooldown(fast ? 0 : level.paperConfig().tickRates.hopperTransfer);
++                        setChanged(level, pos, state);
++                        return true;
++                    }
++                    return false;
++                }
++            }
+             boolean changed = false;
+             final int fullState = getFullState(entity); // Paper - Perf: Optimize Hoppers
+             if (fullState != HOPPER_EMPTY) { // Paper - Perf: Optimize Hoppers
+@@ -205,6 +230,19 @@
+         }
+ 
+         return false;
++    }
++
++    private boolean countContents(Level level, org.leavesmc.leaves.util.HopperCounter counter) {
++        boolean changed = false;
++        for (int slot = 0; slot < this.getContainerSize(); slot++) {
++            ItemStack stack = this.getItem(slot);
++            if (!stack.isEmpty()) {
++                counter.add(level.getServer(), stack);
++                this.setItem(slot, ItemStack.EMPTY);
++                changed = true;
++            }
++        }
++        return changed;
+     }
+ 
+     private boolean inventoryFull() {
+@@ -542,6 +580,7 @@
+     }
+ 
+     public static boolean addItem(final Container container, final ItemEntity entity) {
++        if (entity.isRemoved() && org.leavesmc.leaves.LeavesConfig.modify.hopperCounter.unlimitedSpeed && org.leavesmc.leaves.util.HopperCounter.isEnabled()) return false;
+         boolean changed = false;
+         // CraftBukkit start
+         if (org.bukkit.event.inventory.InventoryPickupItemEvent.getHandlerList().getRegisteredListeners().length > 0) { // Paper - optimize hoppers
