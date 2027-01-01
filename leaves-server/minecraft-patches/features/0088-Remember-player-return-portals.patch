@@ -1,0 +1,97 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: compat-bot <compat-bot@localhost>
+Date: Fri, 1 Jan 2027 16:31:15 +0800
+Subject: [PATCH] Remember successful player portal pairs without overriding
+ plugin redirects or search bounds
+
+---
+ .../world/level/block/NetherPortalBlock.java  | 55 ++++++++++++++++++-
+ 1 file changed, 52 insertions(+), 3 deletions(-)
+
+diff --git a/net/minecraft/world/level/block/NetherPortalBlock.java b/net/minecraft/world/level/block/NetherPortalBlock.java
+index 5a55137998e0e9194ebc3027d485df5e92984856..cef0609a28f04670bb8cab922da2efc7cd19e60f 100644
+--- a/net/minecraft/world/level/block/NetherPortalBlock.java
++++ b/net/minecraft/world/level/block/NetherPortalBlock.java
+@@ -167,10 +167,17 @@ public class NetherPortalBlock extends Block implements Portal {
+         if (result == null) {
+             return null;
+         }
++        // Leaves - never override a plugin redirect, a changed search policy or a custom dimension pair.
++        boolean remember = org.leavesmc.leaves.LeavesConfig.modify.netherPortalFix
++            && entity instanceof net.minecraft.server.level.ServerPlayer
++            && ((currentLevel.dimension() == Level.OVERWORLD && newLevel.dimension() == Level.NETHER)
++                || (currentLevel.dimension() == Level.NETHER && newLevel.dimension() == Level.OVERWORLD))
++            && result.to().equals(org.bukkit.craftbukkit.util.CraftLocation.toBukkit(approximateExitPos, newLevel))
++            && result.searchRadius() == portalSearchRadius && currentLevel.getBlockState(portalEntryPos).is(Blocks.NETHER_PORTAL);
+         newLevel = ((org.bukkit.craftbukkit.CraftWorld) result.to().getWorld()).getHandle();
+         newWorldBorder = newLevel.getWorldBorder();
+         approximateExitPos = newWorldBorder.clampToBounds(result.to().getX(), result.to().getY(), result.to().getZ());
+-        return this.getExitPortal(newLevel, entity, portalEntryPos, approximateExitPos, toNether, newWorldBorder, result);
++        return this.getExitPortal(newLevel, entity, portalEntryPos, approximateExitPos, toNether, newWorldBorder, result, remember);
+         // CraftBukkit end
+     }
+ 
+@@ -181,9 +188,27 @@ public class NetherPortalBlock extends Block implements Portal {
+         final BlockPos approximateExitPos,
+         final boolean toNether,
+         final WorldBorder worldBorder
+-        , org.bukkit.craftbukkit.event.PortalEventResult result // CraftBukkit
++        , org.bukkit.craftbukkit.event.PortalEventResult result, boolean remember // CraftBukkit
+     ) {
+-        Optional<BlockPos> exitPortalPos = newLevel.getPortalForcer().findClosestPortalPosition(approximateExitPos, worldBorder, result.searchRadius()); // CraftBukkit
++        Optional<BlockPos> exitPortalPos = Optional.empty();
++        if (remember) {
++            for (var tag : entity.getLeavesData().getListOrEmpty("ReturnPortalList")) {
++                if (tag instanceof net.minecraft.nbt.CompoundTag entry && matchesEntrance(entry, entity) && entry.getLong("ToPos").isPresent()) {
++                    BlockPos pos = BlockPos.of(entry.getLong("ToPos").get());
++                    if (Math.abs(pos.getX() - approximateExitPos.getX()) <= result.searchRadius()
++                        && Math.abs(pos.getZ() - approximateExitPos.getZ()) <= result.searchRadius()
++                        && worldBorder.isWithinBounds(pos)
++                        && (!toNether || !newLevel.paperConfig().environment.netherCeilingVoidDamageHeight.test(v -> pos.getY() >= v))
++                        && newLevel.getBlockState(pos).is(Blocks.NETHER_PORTAL)) {
++                        exitPortalPos = Optional.of(pos);
++                        break;
++                    }
++                }
++            }
++        }
++        if (exitPortalPos.isEmpty()) {
++            exitPortalPos = newLevel.getPortalForcer().findClosestPortalPosition(approximateExitPos, worldBorder, result.searchRadius());
++        }
+         BlockUtil.FoundRectangle exitPortal;
+         TeleportTransition.PostTeleportTransition post;
+         if (exitPortalPos.isPresent()) {
+@@ -218,9 +243,33 @@ public class NetherPortalBlock extends Block implements Portal {
+         }
+         // CraftBukkit end
+ 
++        if (remember) {
++            var source = portalEntryPos.immutable();
++            var destination = getDimensionTransitionFromExit(entity, source, exitPortal, newLevel, post);
++            post = post.then(arrived -> {
++                if (arrived != entity || arrived.level() != newLevel || !arrived.position().equals(destination.position())) return;
++                var data = arrived.getLeavesData();
++                var list = data.getListOrEmpty("ReturnPortalList");
++                list.removeIf(tag -> tag instanceof net.minecraft.nbt.CompoundTag entry && matchesEntrance(entry, arrived));
++                var entry = new net.minecraft.nbt.CompoundTag();
++                entry.store("UID", net.minecraft.core.UUIDUtil.CODEC, java.util.UUID.randomUUID());
++                entry.putString("FromDim", newLevel.dimension().identifier().toString());
++                entry.putLong("FromPos", arrived.blockPosition().asLong());
++                entry.putLong("ToPos", source.asLong());
++                list.add(entry);
++                data.put("ReturnPortalList", list);
++            });
++            return new TeleportTransition(newLevel, destination.position(), destination.deltaMovement(), destination.yRot(), destination.xRot(), destination.relatives(), post)
++                .withCause(destination.cause());
++        }
+         return getDimensionTransitionFromExit(entity, portalEntryPos, exitPortal, newLevel, post);
+     }
+ 
++    private static boolean matchesEntrance(net.minecraft.nbt.CompoundTag entry, Entity entity) {
++        return entry.getString("FromDim").orElse("").equals(entity.level().dimension().identifier().toString())
++            && entry.getLong("FromPos").filter(pos -> BlockPos.of(pos).distSqr(entity.blockPosition()) <= 16.0).isPresent();
++    }
++
+     private static TeleportTransition getDimensionTransitionFromExit(
+         final Entity entity,
+         final BlockPos portalEntryPos,
