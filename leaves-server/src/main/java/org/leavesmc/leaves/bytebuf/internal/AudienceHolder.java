@@ -10,7 +10,7 @@ import org.leavesmc.leaves.bytebuf.PacketType;
 
 public class AudienceHolder {
 
-    private volatile PacketAudience audience;
+    private final PacketAudience audience;
 
     private volatile String name;
 
@@ -25,7 +25,7 @@ public class AudienceHolder {
 
             @Override
             public @Nullable Player getPlayer() {
-                return player;
+                return null;
             }
 
             @Override
@@ -40,13 +40,13 @@ public class AudienceHolder {
         };
     }
 
-    public void setPlayer(Player player) {
+    public void setPlayer(@Nullable Player player) {
         this.player = player;
-        this.audience = player;
     }
 
     public PacketAudience get() {
-        return audience;
+        Player current = player;
+        return current == null ? audience : current;
     }
 
     public String getName() {
