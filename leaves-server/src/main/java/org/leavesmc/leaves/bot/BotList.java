@@ -80,14 +80,22 @@ public class BotList {
 
     private static boolean authorized(BotCreateState state) {
         if (state.createReason() != BotCreateEvent.CreateReason.COMMAND) return true;
-        CommandSender sender = state.creator();
+        return canControl(state.creator());
+    }
+
+    public static boolean canControl(CommandSender sender) {
+        if (!LeavesConfig.modify.fakeplayer.enable) return false;
         if (sender instanceof org.bukkit.entity.Player player && Bukkit.getPlayer(player.getUniqueId()) != player) return false;
         return sender != null && sender.hasPermission("bukkit.command.bot");
     }
 
+    public boolean hasSavedIdentity(String raw) {
+        return this.dataStorage.reserved(raw);
+    }
+
     public ServerBot createNewBot(BotCreateState state) {
         long request = this.generation;
-        if (!authorized(state) || !state.location().isWorldLoaded()) return null;
+        if (!authorized(state) || hasSavedIdentity(state.realName()) || !state.location().isWorldLoaded()) return null;
         BotCreateEvent event = new BotCreateEvent(state.name(), state.skinName(), state.location(), state.createReason(), state.creator());
         event.setCancelled(!BotUtil.isCreateLegal(state.name()));
         this.server.server.getPluginManager().callEvent(event);
@@ -166,6 +174,7 @@ public class BotList {
         this.server.server.getPluginManager().callEvent(event);
         location = event.getSpawnLocation();
 
+        if (save == null && (hasSavedIdentity(bot.createState.realName()) || !authorized(bot.createState))) return null;
         if (!BotUtil.isCreateLegal(bot.getScoreboardName()) || getBot(bot.getUUID()) != null || location == null || !location.isWorldLoaded()) return null;
         world = ((CraftWorld) location.getWorld()).getHandle();
         bot.spawnIn(world);
@@ -235,6 +244,8 @@ public class BotList {
         bot.disconnect();
         if (!event.shouldSave()) {
             bot.dropAll(true);
+        }
+        if (!event.shouldSave() || !bot.resume) {
             botsNameByWorldUuid.getOrDefault(bot.level().uuid.toString(), new HashSet<>()).remove(bot.getBukkitEntity().getRawName());
         }
 
@@ -335,7 +346,12 @@ public class BotList {
             return;
         }
         Set<String> botsCopy = new HashSet<>(bots);
-        botsCopy.forEach(this::loadNewBot);
+        for (String raw : botsCopy) {
+            if (getSavedBotList().getCompound(raw).flatMap(entry -> entry.getBoolean("resume")).orElse(false)
+                && worldUuid.equals(String.valueOf(BotUtil.getBotLevel(raw, this.dataStorage)))) {
+                this.loadNewBot(raw);
+            }
+        }
     }
 
     public void updateBotLevel(ServerBot bot, ServerLevel level) {
