@@ -1,0 +1,36 @@
+From 9966b07ad5e8b6b57b0b14ab0bd0b4e19fba8a15 Mon Sep 17 00:00:00 2001
+From: compat-bot <compat-bot@localhost>
+Date: Fri, 1 Jan 2027 18:57:50 +0800
+Subject: [PATCH] Preserve existing saved shulker stacks when the live limit
+ drops
+
+---
+ .../inventory/PlayerEnderChestContainer.java      | 15 ++++++++++++++-
+ 1 file changed, 14 insertions(+), 1 deletion(-)
+
+diff --git a/net/minecraft/world/inventory/PlayerEnderChestContainer.java b/net/minecraft/world/inventory/PlayerEnderChestContainer.java
+index 4df3a32f..67cf6059 100644
+--- a/net/minecraft/world/inventory/PlayerEnderChestContainer.java
++++ b/net/minecraft/world/inventory/PlayerEnderChestContainer.java
+@@ -46,7 +46,20 @@ public class PlayerEnderChestContainer extends SimpleContainer {
+ 
+         for (ItemStackWithSlot item : list) {
+             if (item.isValidInContainer(this.getContainerSize())) {
+-                this.setItem(item.slot(), item.stack());
++                ItemStack stack = item.stack();
++                // Restore a previously valid full slot without treating it as a new insertion.
++                if (stack.getCount() > this.getMaxStackSize(stack) && stack.getCount() <= net.minecraft.world.item.Item.ABSOLUTE_MAX_STACK_SIZE
++                    && stack.getItem() instanceof net.minecraft.world.item.BlockItem block
++                    && block.getBlock() instanceof net.minecraft.world.level.block.ShulkerBoxBlock
++                    && stack.getOrDefault(net.minecraft.core.component.DataComponents.MAX_STACK_SIZE, 1) == 1
++                    && !stack.has(net.minecraft.core.component.DataComponents.MAX_DAMAGE)
++                    && !stack.has(net.minecraft.core.component.DataComponents.CONTAINER_LOOT)
++                    && ItemStack.validateStrict(stack.copyWithCount(1)).isSuccess()) {
++                    this.getContents().set(item.slot(), stack);
++                    this.setChanged();
++                } else {
++                    this.setItem(item.slot(), stack);
++                }
+             }
+         }
+     }
