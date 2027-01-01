@@ -79,8 +79,28 @@ public class PortalProbe extends JavaPlugin implements Listener {
         } : player(world);
         tickets = 0;
         var transition = ((EndGatewayBlock)Blocks.END_GATEWAY).getPortalDestination(world, entity, near);
-        transition.postTeleportTransition().onTransition(entity);
-        check(tickets == (disabled ? 0 : 1), "gateway disabled=" + disabled + " pearl=" + pearl + " ticket calls=" + tickets);
+        if (!pearl) {
+            transition.postTeleportTransition().onTransition(entity);
+            check(tickets == (disabled ? 0 : 1), "gateway player disabled=" + disabled + " ticket calls=" + tickets);
+            return;
+        }
+        entity.snapTo(Vec3.atCenterOf(near));
+        world.addFreshEntity(entity);
+        entity.portalProcess = new PortalProcessor((EndGatewayBlock)Blocks.END_GATEWAY, near);
+        mode = 1;
+        calls = 0;
+        check(entity.teleport(transition) == null && calls == 1 && tickets == 0 && entity.blockPosition().equals(near),
+            "cancelled gateway pearl disabled=" + disabled + " ticket calls=" + tickets);
+        mode = 0;
+        var moved = entity.teleport(transition);
+        check(moved == entity && entity.position().equals(transition.position()) && tickets == (disabled ? 0 : 2),
+            "gateway pearl disabled=" + disabled + " ticket calls=" + tickets);
+        entity.portalProcess = null;
+        tickets = 0;
+        var other = new TeleportTransition(world, new Vec3(8, 112, 8), Vec3.ZERO, 0, 0, TeleportTransition.DO_NOTHING);
+        check(entity.teleport(other) == entity && entity.position().equals(other.position()) && tickets == 1,
+            "non-gateway pearl disabled=" + disabled + " ticket calls=" + tickets);
+        entity.discard();
     }
     private void exitTest(int action) {
         mode = action;
