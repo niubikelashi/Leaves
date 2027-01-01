@@ -153,10 +153,43 @@ public final class LeavesConfig {
             public boolean enable = true;
 
             private static class FakeplayerEnableValidator extends BooleanConfigValidator {
+                private static int revision;
+
+                @Override
+                public Boolean stringConvert(String value) {
+                    if (!"true".equalsIgnoreCase(value) && !"false".equalsIgnoreCase(value)) {
+                        throw new IllegalArgumentException("Expected true or false");
+                    }
+                    return super.stringConvert(value);
+                }
+
+                private static void applyEnabled(boolean enabled) {
+                    if (!enabled && org.leavesmc.leaves.bot.BotList.INSTANCE != null) {
+                        org.leavesmc.leaves.bot.BotList.INSTANCE.disable();
+                    }
+                    Bukkit.getOnlinePlayers().stream()
+                        .filter(player -> player.hasPermission("bukkit.command.bot"))
+                        .forEach(org.bukkit.entity.Player::updateCommands);
+                }
+
+                @Override
+                public void verify(Boolean old, Boolean value) {
+                    if (old != null && !old.equals(value)) {
+                        // VerifiedConfig.set writes after verification. Ignore failed or superseded writes.
+                        int pending = ++revision;
+                        MinecraftServer.getServer().scheduleOnMain(() -> {
+                            if (pending == revision && modify.fakeplayer.enable == value) {
+                                applyEnabled(value);
+                            }
+                        });
+                    }
+                }
+
                 @Override
                 public void runAfterLoader(Boolean value, boolean reload) {
-                    if (reload && !value && org.leavesmc.leaves.bot.BotList.INSTANCE != null) {
-                        org.leavesmc.leaves.bot.BotList.INSTANCE.disable();
+                    if (reload) {
+                        ++revision;
+                        applyEnabled(value);
                     }
                 }
             }
