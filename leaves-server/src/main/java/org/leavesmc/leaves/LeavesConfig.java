@@ -524,11 +524,20 @@ public final class LeavesConfig {
         @GlobalConfig(value = "force-void-trade", validator = ForceVoidTradeValidator.class)
         public boolean forceVoidTrade = false;
 
+        // Invalidate open gateway sessions even when the setting is quickly toggled off and back on.
+        private long tradeGeneration;
+
+        public long tradeGeneration() {
+            return this.tradeGeneration;
+        }
+
         private static class ForceVoidTradeValidator extends BooleanConfigValidator {
             @Override
             public void verify(Boolean old, Boolean value) throws IllegalArgumentException {
                 if (value) {
                     LeavesConfig.modify.oldMC.voidTrade = true;
+                } else {
+                    LeavesConfig.modify.tradeGeneration++;
                 }
             }
 
@@ -536,6 +545,8 @@ public final class LeavesConfig {
             public void runAfterLoader(Boolean value, boolean reload) {
                 if (value) {
                     LeavesConfig.modify.oldMC.voidTrade = true;
+                } else {
+                    LeavesConfig.modify.tradeGeneration++;
                 }
             }
         }
