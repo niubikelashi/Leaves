@@ -185,8 +185,43 @@ public class BotActionsProbe extends JavaPlugin implements Listener {
             reset(0);
         });
     }
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    private void reentrantStops() {
+        var api = bot.getBukkitEntity();
+        after(3, () -> {
+            watched.clear(); callbacks.clear(); stops.clear();
+            start("swap");
+            var single = api.getAction(0);
+            watched.add(single.getUUID());
+            single.setOnStop(a -> callbacks.add(single.getUUID()));
+            duringStop = api::stopAllActions;
+        });
+        after(5, () -> {
+            check(size() == 0 && duringStop == null && callbacks.equals(watched)
+                && stops.equals(List.of(watched.getFirst() + ":DONE")), "DONE reentry callbacks=" + callbacks + " stops=" + stops);
+            watched.clear(); callbacks.clear(); stops.clear();
+            reset(0);
+            hands(Material.DIAMOND, Material.EMERALD);
+            start("swap");
+            var handle = bot.getBotActions().getFirst();
+            var same = api.getAction(0);
+            duringExecute = () -> {
+                api.stopAction(0);
+                handle.setStartDelayTick(30);
+                api.addAction((org.leavesmc.leaves.entity.bot.action.BotAction) same);
+            };
+        });
+        after(5, () -> {
+            check(duringExecute == null && size() == 1 && holding(Material.DIAMOND, Material.EMERALD), "same instance respects new delay");
+        });
+        after(32, () -> {
+            check(size() == 0 && holding(Material.EMERALD, Material.DIAMOND), "rescheduled swap completes once");
+            reset(0);
+        });
+    }
     private void plan() {
         apiStops();
+        reentrantStops();
         after(30, () -> {
             String missing = command("action Absent start jump");
             check(missing.contains("not in server"), "missing=" + missing);
