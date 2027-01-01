@@ -42,17 +42,23 @@ public final class StabilityProbe extends JavaPlugin implements org.bukkit.event
     }
     private ServerPlayer player;
     private final List<UpdateSuppressionEvent> notices = new ArrayList<>();
-    @EventHandler public void suppression(UpdateSuppressionEvent event) { notices.add(event); }
+    @EventHandler public void suppression(UpdateSuppressionEvent event) {
+        notices.add(event);
+        if (event.getThrowable() == overflow && notices.size() == 1) {
+            ((CraftWorld) event.getPosition().getWorld()).getHandle().leavesFlushOverflow();
+        }
+    }
+    private StackOverflowError overflow;
     private void testPhysicsBoundary(ServerLevel level) {
         var pos = new BlockPos.MutableBlockPos(6, 125, 4);
         var original = net.minecraft.world.level.Level.lastPhysicsProblem;
-        var overflow = new StackOverflowError("synthetic physics boundary");
+        overflow = new StackOverflowError("synthetic physics boundary");
         var state = new net.minecraft.world.level.block.state.BlockState(Blocks.DIRT,
             new net.minecraft.world.level.block.state.properties.Property<?>[0], new Comparable<?>[0]) {
             int calls;
             @Override public void handleNeighborChanged(net.minecraft.world.level.Level world, BlockPos at,
                     net.minecraft.world.level.block.Block block, net.minecraft.world.level.redstone.Orientation orientation, boolean moved) {
-                if (++calls == 1) throw overflow;
+                if (++calls != 2) throw overflow;
                 // Do not construct a CrashReport here: hardware diagnostics can stall the server thread.
             }
         };
@@ -62,7 +68,8 @@ public final class StabilityProbe extends JavaPlugin implements org.bukkit.event
             pos.set(7, 125, 4);
             check(new BlockPos(6, 125, 4).equals(net.minecraft.world.level.Level.lastPhysicsProblem), "physics overflow recorded immutable position");
             net.minecraft.world.level.redstone.NeighborUpdater.executeUpdate(level, state, pos, Blocks.CLAY, null, false);
-            check(state.calls == 2, "next physics notification delivered; notices=" + notices.size());
+            check(state.calls == 2 && notices.isEmpty(), "next physics notification delivered before deferred event");
+            net.minecraft.world.level.redstone.NeighborUpdater.executeUpdate(level, state, pos, Blocks.DIRT, null, false);
         } finally {
             net.minecraft.world.level.Level.lastPhysicsProblem = original;
         }
@@ -216,11 +223,28 @@ public final class StabilityProbe extends JavaPlugin implements org.bukkit.event
             testPhysicsBoundary(level);
         } catch (Throwable t) { t.printStackTrace(); failed = true; }
         finally {
-            org.bukkit.event.HandlerList.unregisterAll((org.bukkit.event.Listener)this);
+
             if (list.getPlayer(profile.id()) != null) list.remove(player);
             pipe.finishAndReleaseAll();
         }
-        getLogger().info("PROBE_FINISH " + (failed ? "FAIL" : "PASS"));
+        Bukkit.getScheduler().runTaskLater(this, () -> {
+            check(notices.size() == 1 && notices.getFirst().getThrowable() == overflow
+                && notices.getFirst().getMaterial() == org.bukkit.Material.CLAY
+                && new org.bukkit.Location(level.getWorld(), 6, 125, 4).equals(notices.getFirst().getPosition()),
+                "deferred physics origin, one event per world tick: " + notices.size());
+            boolean enabled = org.leavesmc.leaves.LeavesConfig.modify.updateSuppressionCrashFix;
+            notices.clear();
+            try {
+                org.leavesmc.leaves.LeavesConfig.modify.updateSuppressionCrashFix = false;
+                testPhysicsBoundary(level);
+            } catch (Throwable t) { t.printStackTrace(); failed = true; }
+            finally { org.leavesmc.leaves.LeavesConfig.modify.updateSuppressionCrashFix = enabled; }
+            Bukkit.getScheduler().runTaskLater(this, () -> {
+                check(notices.isEmpty(), "disabled suppression retains Spigot protection without events");
+                org.bukkit.event.HandlerList.unregisterAll((org.bukkit.event.Listener)this);
+                getLogger().info("PROBE_FINISH " + (failed ? "FAIL" : "PASS"));
+            }, 3L);
+        }, 3L);
         return true;
     }
 }
