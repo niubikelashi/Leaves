@@ -1,0 +1,27 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: compat-bot <compat-bot@localhost>
+Date: Fri, 1 Jan 2027 15:19:08 +0800
+Subject: [PATCH] Keep Feather Falling landings from trampling soil without
+ cancelling fall damage
+
+---
+ net/minecraft/world/level/block/FarmlandBlock.java | 6 ++++++
+ 1 file changed, 6 insertions(+)
+
+diff --git a/net/minecraft/world/level/block/FarmlandBlock.java b/net/minecraft/world/level/block/FarmlandBlock.java
+index 5437f62ff44d3aa59bfa671dc5aaed14a646a7bc..d18446c5be01632ab6ac6427279449ea02c0853c 100644
+--- a/net/minecraft/world/level/block/FarmlandBlock.java
++++ b/net/minecraft/world/level/block/FarmlandBlock.java
+@@ -110,6 +110,12 @@ public class FarmlandBlock extends Block {
+                 ? !level.getServer().isUnderSpawnProtection(serverLevel, pos, player)
+                 : serverLevel.getGameRules().get(GameRules.MOB_GRIEFING);
+             if (canTrample && entity.getBbWidth() * entity.getBbWidth() * entity.getBbHeight() > 0.512F) {
++                if (org.leavesmc.leaves.LeavesConfig.modify.noFeatherFallingTrample
++                    && net.minecraft.world.item.enchantment.EnchantmentHelper.getEnchantmentLevel(
++                        level.registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.ENCHANTMENT)
++                            .getOrThrow(net.minecraft.world.item.enchantment.Enchantments.FEATHER_FALLING), (LivingEntity) entity) > 0) {
++                    return;
++                }
+                 // CraftBukkit start - Interact soil
+                 org.bukkit.event.Cancellable cancellable;
+                 if (entity instanceof Player) {
