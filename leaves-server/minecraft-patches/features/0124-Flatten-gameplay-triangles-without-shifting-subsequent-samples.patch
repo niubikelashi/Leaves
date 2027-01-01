@@ -1,0 +1,33 @@
+From a367d7f6c1448c816f07c9d1c81326332b30c2d8 Mon Sep 17 00:00:00 2001
+From: compat-bot <compat-bot@localhost>
+Date: Fri, 1 Jan 2027 18:39:11 +0800
+Subject: [PATCH] Flatten gameplay triangles without shifting subsequent
+ samples
+
+---
+ net/minecraft/util/RandomSource.java | 8 ++++++++
+ 1 file changed, 8 insertions(+)
+
+diff --git a/net/minecraft/util/RandomSource.java b/net/minecraft/util/RandomSource.java
+index 664c1b3..4cb60b6 100644
+--- a/net/minecraft/util/RandomSource.java
++++ b/net/minecraft/util/RandomSource.java
+@@ -57,10 +57,18 @@ public interface RandomSource {
+     double nextGaussian();
+ 
+     default double triangle(final double mean, final double spread) {
++        if (org.leavesmc.leaves.LeavesConfig.modify.flattenTriangularDistribution) {
++            this.nextDouble();
++            return mean + spread * (2 * this.nextDouble() - 1);
++        }
+         return mean + spread * (this.nextDouble() - this.nextDouble());
+     }
+ 
+     default float triangle(final float mean, final float spread) {
++        if (org.leavesmc.leaves.LeavesConfig.modify.flattenTriangularDistribution) {
++            this.nextFloat();
++            return mean + spread * (2 * this.nextFloat() - 1);
++        }
+         return mean + spread * (this.nextFloat() - this.nextFloat());
+     }
+ 
