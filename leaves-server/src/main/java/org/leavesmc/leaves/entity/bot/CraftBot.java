@@ -73,16 +73,12 @@ public class CraftBot extends CraftPlayer implements Bot {
 
     @Override
     public boolean remove(boolean save) {
-        BotList.INSTANCE.removeBot(this.getHandle(), BotRemoveEvent.RemoveReason.PLUGIN, null, save);
-        return true;
+        return BotList.INSTANCE.removeBot(this.getHandle(), BotRemoveEvent.RemoveReason.PLUGIN, null, save);
     }
 
     @Override
     public boolean remove(boolean save, boolean resume) {
-        ServerBot handle = this.getHandle();
-        handle.resume = resume;
-        BotList.INSTANCE.removeBot(handle, BotRemoveEvent.RemoveReason.PLUGIN, null, save);
-        return true;
+        return BotList.INSTANCE.removeBot(this.getHandle(), save, resume);
     }
 
     @Override
