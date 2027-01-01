@@ -1,0 +1,31 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: compat-bot <compat-bot@localhost>
+Date: Fri, 1 Jan 2027 19:17:27 +0800
+Subject: [PATCH] Honor explicit legacy and Adventure names until reset
+
+---
+ src/main/java/org/bukkit/craftbukkit/entity/CraftPlayer.java | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/src/main/java/org/bukkit/craftbukkit/entity/CraftPlayer.java b/src/main/java/org/bukkit/craftbukkit/entity/CraftPlayer.java
+index 010aaeed413232db90cb1e4161a9d6dd576768c1..5ec7aa58b350fc8c3e4f2ee2e87fb28ed5167b18 100644
+--- a/src/main/java/org/bukkit/craftbukkit/entity/CraftPlayer.java
++++ b/src/main/java/org/bukkit/craftbukkit/entity/CraftPlayer.java
+@@ -555,7 +555,7 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
+ 
+     @Override
+     public void setDisplayName(final String name) {
+-        this.getHandle().adventure$displayName = name != null ? net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacySection().deserialize(name) : net.kyori.adventure.text.Component.text(this.getName()); // Paper
++        this.getHandle().leavesSetDisplayName(name != null ? net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacySection().deserialize(name) : null);
+         this.getHandle().displayName = name == null ? this.getName() : name;
+     }
+ 
+@@ -2781,7 +2781,7 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
+ 
+     @Override
+     public void displayName(final net.kyori.adventure.text.Component displayName) {
+-        this.getHandle().adventure$displayName = displayName != null ? displayName : net.kyori.adventure.text.Component.text(this.getName());
++        this.getHandle().leavesSetDisplayName(displayName);
+         this.getHandle().displayName = null;
+     }
+ 
