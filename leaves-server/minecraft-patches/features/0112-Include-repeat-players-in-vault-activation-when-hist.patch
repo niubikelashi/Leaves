@@ -1,0 +1,23 @@
+From cf98d89453c1d35e92ee99924013f78acee21ec9 Mon Sep 17 00:00:00 2001
+From: compat-bot <compat-bot@localhost>
+Date: Fri, 1 Jan 2027 17:48:56 +0800
+Subject: [PATCH 112/117] Include repeat players in vault activation when
+ history is disabled
+
+---
+ .../world/level/block/entity/vault/VaultSharedData.java         | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/net/minecraft/world/level/block/entity/vault/VaultSharedData.java b/net/minecraft/world/level/block/entity/vault/VaultSharedData.java
+index 41154db..3f052e4 100644
+--- a/net/minecraft/world/level/block/entity/vault/VaultSharedData.java
++++ b/net/minecraft/world/level/block/entity/vault/VaultSharedData.java
+@@ -70,7 +70,7 @@ public class VaultSharedData {
+         Set<UUID> currentConnectedPlayers = config.playerDetector()
+             .detect(serverLevel, config.entitySelector(), pos, limit, false)
+             .stream()
+-            .filter(uuid -> !serverData.getRewardedPlayers().contains(uuid))
++            .filter(uuid -> org.leavesmc.leaves.LeavesConfig.modify.disableVaultBlacklist || !serverData.getRewardedPlayers().contains(uuid))
+             .collect(Collectors.toSet());
+         if (!this.connectedPlayers.equals(currentConnectedPlayers)) {
+             this.connectedPlayers = currentConnectedPlayers;
