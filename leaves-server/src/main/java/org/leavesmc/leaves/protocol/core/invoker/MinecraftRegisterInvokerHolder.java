@@ -13,6 +13,7 @@ public class MinecraftRegisterInvokerHolder extends AbstractInvokerHolder<Protoc
     }
 
     public void invoke(IdentifierSelector selector, Identifier id) {
-        invoke0(false, selector.select(handler.stage()), id);
+        Object target = selector.select(handler.stage());
+        if (target != null) invoke0(false, target, id);
     }
 }
