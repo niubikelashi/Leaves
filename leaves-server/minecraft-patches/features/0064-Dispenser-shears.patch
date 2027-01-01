@@ -1,0 +1,25 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: compat-bot <compat-bot@localhost>
+Date: Fri, 1 Jan 2027 15:19:07 +0800
+Subject: [PATCH] Retain a spent dispenser shear only on configured successful
+ use
+
+---
+ net/minecraft/core/dispenser/ShearDispenseBehavior.java | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/net/minecraft/core/dispenser/ShearDispenseBehavior.java b/net/minecraft/core/dispenser/ShearDispenseBehavior.java
+index 7119fd8cb341e905bdafaad12d5b9c5ecf88ca0b..0d6401f5cc486542a8fe0717f84379170ad20c08 100644
+--- a/net/minecraft/core/dispenser/ShearDispenseBehavior.java
++++ b/net/minecraft/core/dispenser/ShearDispenseBehavior.java
+@@ -46,7 +46,9 @@ public class ShearDispenseBehavior implements DispenseBehavior {
+             return DispenseBehavior.DispenseResult.failure();
+         }
+ 
+-        dispensed.hurtAndBreak(1, level, null, var0 -> {});
++        dispensed.hurtAndBreak(1, level, null, broken -> {
++            if (org.leavesmc.leaves.LeavesConfig.modify.oldMC.shearsInDispenserCanZeroAmount) dispensed.grow(1);
++        });
+         return DispenseBehavior.DispenseResult.success(dispensed);
+     }
+ 
