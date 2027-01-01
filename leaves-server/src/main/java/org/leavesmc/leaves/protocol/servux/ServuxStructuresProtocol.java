@@ -372,7 +372,7 @@ public class ServuxStructuresProtocol implements LeavesProtocol {
                 if (type == null) {
                     throw new IllegalStateException("invalid packet type received");
                 } else if (type.equals(StructuresPayloadType.PACKET_S2C_STRUCTURE_DATA)) {
-                    return new StructuresPayload(type, new FriendlyByteBuf(buf.readBytes(buf.readableBytes())));
+                    return new StructuresPayload(type, new FriendlyByteBuf(buf.readSlice(buf.readableBytes())));
                 } else {
                     return new StructuresPayload(type, buf.readNbt());
                 }
