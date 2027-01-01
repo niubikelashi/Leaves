@@ -19,7 +19,7 @@ public class WrappedBytebuf implements Bytebuf {
 
     private final RegistryFriendlyByteBuf buf;
 
-    private ByteBuf snapshot = null;
+    private byte[] snapshot;
 
     public WrappedBytebuf(ByteBuf buf) {
         if (buf instanceof RegistryFriendlyByteBuf registryBuf) {
@@ -34,11 +34,15 @@ public class WrappedBytebuf implements Bytebuf {
     }
 
     public void takeSnapshot() {
-        snapshot = buf.copy();
+        snapshot = toArray();
     }
 
     public boolean isDirty() {
-        return !buf.equals(snapshot);
+        if (snapshot == null || snapshot.length != buf.readableBytes()) return true;
+        for (int i = 0; i < snapshot.length; i++) {
+            if (buf.getByte(buf.readerIndex() + i) != snapshot[i]) return true;
+        }
+        return false;
     }
 
     @Override
