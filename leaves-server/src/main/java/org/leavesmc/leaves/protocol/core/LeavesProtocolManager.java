@@ -200,6 +200,8 @@ public class LeavesProtocolManager {
         }
     }
 
+    // Body slices borrow this input until dispatch returns. Receivers retaining data across
+    // callbacks must copy it to their own storage before the dispatch finally releases the input.
     public static LeavesCustomPayload decode(Identifier location, FriendlyByteBuf buf) {
         var codec = ID2CODEC.get(location);
         if (codec == null) {
