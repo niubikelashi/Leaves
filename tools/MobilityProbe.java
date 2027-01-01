@@ -110,10 +110,22 @@ public class MobilityProbe extends JavaPlugin implements Listener {
         }
         check((old ? "ZOMBIE" : "HUSK").equals(spawned), "y=" + y + " difficulty=" + level.getDifficulty() + " mobs=" + level.isSpawningMonsters() + " reinforcement old=" + old + " spawned=" + spawned);
     }
-    private int triggers, grants;
+    private int triggers, grants, deaths, bottles;
+    private boolean cancelDeath, allowRaid;
+    private int spawnedBottles;
+    @EventHandler public void bottle(org.bukkit.event.entity.ItemSpawnEvent event) {
+        if (event.getEntity().getItemStack().getType()==org.bukkit.Material.OMINOUS_BOTTLE) spawnedBottles++;
+    }
+    @EventHandler public void death(org.bukkit.event.entity.EntityDeathEvent e) {
+        if (e.getEntity() instanceof org.bukkit.entity.Pillager) {
+            deaths++;
+            bottles += (int)e.getDrops().stream().filter(i -> i.getType()==org.bukkit.Material.OMINOUS_BOTTLE).count();
+            if (cancelDeath) e.setCancelled(true);
+        }
+    }
     @EventHandler public void raid(org.bukkit.event.raid.RaidTriggerEvent event) {
         triggers++;
-        event.setCancelled(true);
+        event.setCancelled(!allowRaid);
     }
     @EventHandler public void potion(org.bukkit.event.entity.EntityPotionEffectEvent event) {
         if (event.getCause() == org.bukkit.event.entity.EntityPotionEffectEvent.Cause.PATROL_CAPTAIN) {
@@ -124,16 +136,22 @@ public class MobilityProbe extends JavaPlugin implements Listener {
     private void captain(boolean old, boolean cancel) {
         LeavesConfig.modify.oldMC.oldRaidBehavior = old;
         veto = cancel;
-        grants = 0;
+        grants = deaths = bottles = spawnedBottles = 0;
         var p = player(GameType.SURVIVAL);
         p.addEffect(new MobEffectInstance(MobEffects.BAD_OMEN,500,1));
         var captain = new Pillager(EntityTypes.PILLAGER,level);
         captain.snapTo(6,100,4);
         captain.setPatrolLeader(true);
         captain.setItemSlot(EquipmentSlot.HEAD,Raid.getOminousBannerInstance(level.registryAccess().lookupOrThrow(Registries.BANNER_PATTERN)));
+        boolean local = level.getRaidAt(captain.blockPosition()) != null;
+        check(captain.getCurrentRaid()==null && captain.hasRaid()==local,"unjoined captain local="+local);
         captain.die(level.damageSources().playerAttack(p));
         var omen = p.getEffect(MobEffects.BAD_OMEN);
-        check(grants==(old?1:0) && omen!=null && omen.getAmplifier()==(old && !cancel ? 2:1),"captain old="+old+" cancel="+cancel+" grants="+grants+" omen="+omen);
+        boolean eligible = old && !cancelDeath && !local;
+        check(deaths==1 && grants==(eligible?1:0) && omen!=null && omen.getAmplifier()==(eligible && !cancel ? 2:1),
+            "captain old="+old+" cancel="+cancel+" deathVeto="+cancelDeath+" local="+local+" grants="+grants+" omen="+omen+" bottles="+bottles);
+        if (cancelDeath) check(captain.isAlive() && captain.isCaptain(),"revived captain retains banner and leadership");
+        check(spawnedBottles == (cancelDeath || eligible && !cancel ? 0 : bottles),"captain drops spawned="+spawnedBottles+" listed="+bottles);
         veto = false;
     }
     private void village() {
@@ -150,6 +168,23 @@ public class MobilityProbe extends JavaPlugin implements Listener {
             MobEffects.BAD_OMEN.value().applyEffectTick(level,p,1);
             check(triggers==(old?1:0) && level.getRaidAt(pos)==null && p.hasEffect(MobEffects.RAID_OMEN)!=old,
                 "raid trigger old="+old+" cancelled="+triggers);
+        }
+        for (boolean instant : new boolean[]{false,true}) for (boolean allow : new boolean[]{false,true}) {
+            triggers = 0;
+            allowRaid = allow;
+            var p = player(GameType.SURVIVAL);
+            p.addEffect(new MobEffectInstance(MobEffects.BAD_OMEN,500,2));
+            p.addEffect(new MobEffectInstance(MobEffects.RAID_OMEN,1,0));
+            p.setRaidOmenPosition(pos);
+            (instant ? MobEffects.BAD_OMEN : MobEffects.RAID_OMEN).value().applyEffectTick(level,p,instant?2:0);
+            var raid = level.getRaidAt(pos);
+            check(triggers==1 && (allow ? raid!=null && raid.getRaidOmenLevel()==(instant?3:1) : raid==null
+                && p.hasEffect(MobEffects.BAD_OMEN)!=instant && p.hasEffect(MobEffects.RAID_OMEN)==instant),
+                "dual instant="+instant+" allow="+allow+" level="+(raid==null?0:raid.getRaidOmenLevel())+" bad="+p.hasEffect(MobEffects.BAD_OMEN)+" raid="+p.hasEffect(MobEffects.RAID_OMEN));
+            if (raid != null) {
+                captain(true,false);
+                raid.stop();
+            }
         }
         poi.remove(pos);
     }
@@ -205,7 +240,7 @@ public class MobilityProbe extends JavaPlugin implements Listener {
             raider.addEffect(new MobEffectInstance(MobEffects.BAD_OMEN,500,2));
             raider.addEffect(new MobEffectInstance(MobEffects.RAID_OMEN,500,0));
             var raid = new Raid(box,Difficulty.HARD);
-            check(raid.absorbRaidOmen(raider) && raid.getRaidOmenLevel()==(on?3:1),"raid old=" + on + " level=" + raid.getRaidOmenLevel());
+            check(raid.absorbRaidOmen(raider) && raid.getRaidOmenLevel()==1,"default RAID_OMEN overload old=" + on + " level=" + raid.getRaidOmenLevel());
             LeavesConfig.modify.creativeNoClip = on;
             for (GameType mode : new GameType[]{GameType.CREATIVE,GameType.SURVIVAL,GameType.SPECTATOR}) {
                 var fly = player(mode);
@@ -219,6 +254,9 @@ public class MobilityProbe extends JavaPlugin implements Listener {
                 check(fly.noPhysics==(mode==GameType.SPECTATOR),"landed " + mode);
             }
         }
+        cancelDeath = true;
+        captain(true,false);
+        cancelDeath = false;
         captain(false,false);
         captain(true,true);
         captain(true,false);
