@@ -1,0 +1,24 @@
+From 44919820561c5d6267b8d15e5ad35d7482d71cb1 Mon Sep 17 00:00:00 2001
+From: compat-bot <compat-bot@localhost>
+Date: Fri, 1 Jan 2027 17:48:55 +0800
+Subject: [PATCH 106/117] Avoid pushing flying builders in
+ ShulkerBoxBlockEntity
+
+---
+ .../world/level/block/entity/ShulkerBoxBlockEntity.java        | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/net/minecraft/world/level/block/entity/ShulkerBoxBlockEntity.java b/net/minecraft/world/level/block/entity/ShulkerBoxBlockEntity.java
+index 0723a7b..caa6a63 100644
+--- a/net/minecraft/world/level/block/entity/ShulkerBoxBlockEntity.java
++++ b/net/minecraft/world/level/block/entity/ShulkerBoxBlockEntity.java
+@@ -152,7 +152,8 @@ public class ShulkerBoxBlockEntity extends RandomizableContainerBlockEntity impl
+             List<Entity> entities = level.getEntities(null, aabb);
+             if (!entities.isEmpty()) {
+                 for (Entity entity : entities) {
+-                    if (entity.getPistonPushReaction() != PushReaction.IGNORE_ENTITY) {
++                    if (entity.getPistonPushReaction() != PushReaction.IGNORE_ENTITY
++                        && !(entity instanceof net.minecraft.world.entity.player.Player player && player.isCreativeFlyOrSpectator())) {
+                         entity.move(
+                             MoverType.SHULKER_BOX,
+                             new Vec3(
