@@ -1,0 +1,54 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves <leaves@localhost>
+Date: Fri, 1 Jan 2027 13:45:00 +0800
+Subject: [PATCH] Report inventory and block entity writes to PCA
+
+
+diff --git a/net/minecraft/world/SimpleContainer.java b/net/minecraft/world/SimpleContainer.java
+--- a/net/minecraft/world/SimpleContainer.java
++++ b/net/minecraft/world/SimpleContainer.java
+@@ -199,6 +199,11 @@ public class SimpleContainer implements Container, StackedContentsCompatible {
+ 
+     @Override
+     public void setChanged() {
++        // Leaves - PCA: 26.4 no longer has container listeners; Paper supplies the inventory owner.
++        if (org.leavesmc.leaves.LeavesConfig.protocol.pca.enable && this.bukkitOwner instanceof org.bukkit.craftbukkit.entity.CraftEntity owner
++            && (owner instanceof org.bukkit.entity.AbstractHorse || owner instanceof org.bukkit.entity.AbstractVillager)) {
++            org.leavesmc.leaves.protocol.PcaSyncProtocol.syncEntityToClient(owner.getHandle());
++        }
+     }
+ 
+     @Override
+diff --git a/net/minecraft/world/entity/player/Inventory.java b/net/minecraft/world/entity/player/Inventory.java
+--- a/net/minecraft/world/entity/player/Inventory.java
++++ b/net/minecraft/world/entity/player/Inventory.java
+@@ -575,6 +575,7 @@ public class Inventory implements Container, Nameable {
+     @Override
+     public void setChanged() {
+         this.timesChanged++;
++        org.leavesmc.leaves.protocol.PcaSyncProtocol.syncEntityToClient(this.player); // Leaves - PCA
+     }
+ 
+     public int getTimesChanged() {
+diff --git a/net/minecraft/world/entity/vehicle/minecart/AbstractMinecartContainer.java b/net/minecraft/world/entity/vehicle/minecart/AbstractMinecartContainer.java
+--- a/net/minecraft/world/entity/vehicle/minecart/AbstractMinecartContainer.java
++++ b/net/minecraft/world/entity/vehicle/minecart/AbstractMinecartContainer.java
+@@ -65,6 +65,7 @@ public abstract class AbstractMinecartContainer extends AbstractMinecart impleme
+ 
+     @Override
+     public void setChanged() {
++        org.leavesmc.leaves.protocol.PcaSyncProtocol.syncEntityToClient(this); // Leaves - PCA
+     }
+ 
+     @Override
+diff --git a/net/minecraft/world/level/block/entity/BlockEntity.java b/net/minecraft/world/level/block/entity/BlockEntity.java
+--- a/net/minecraft/world/level/block/entity/BlockEntity.java
++++ b/net/minecraft/world/level/block/entity/BlockEntity.java
+@@ -219,6 +219,7 @@ public abstract class BlockEntity implements DebugValueSource, TypedInstance<Blo
+ 
+     protected static void setChanged(final Level level, final BlockPos worldPosition, final BlockState blockState) {
+         level.blockEntityChanged(worldPosition);
++        org.leavesmc.leaves.protocol.PcaSyncProtocol.changed(level, worldPosition, blockState); // Leaves - PCA
+         if (!blockState.isAir()) {
+             level.updateNeighbourForOutputSignal(worldPosition, blockState.getBlock());
+         }
