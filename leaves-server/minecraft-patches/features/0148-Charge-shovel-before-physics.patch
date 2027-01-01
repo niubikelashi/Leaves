@@ -1,0 +1,35 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: compat-bot <compat-bot@localhost>
+Date: Sat, 2 Jan 2027 02:39:00 +0800
+Subject: [PATCH] Charge the accepted shovel before physics can replace it
+
+---
+diff --git a/net/minecraft/world/item/ItemStack.java b/net/minecraft/world/item/ItemStack.java
+--- a/net/minecraft/world/item/ItemStack.java
++++ b/net/minecraft/world/item/ItemStack.java
+@@ -522,6 +522,12 @@
+                     }
+                     capturedDrops.forEach(level::addFreshEntity); // Paper - Don't leak drops of reverted block changes
+ 
++                    // Both vetoes have passed. Physics listeners may move or replace the held stack.
++                    boolean shavedSnow = shaved != null && level.getBlockState(pos) == shaved && player.getItemInHand(hand) == this && !this.isEmpty();
++                    if (shavedSnow) {
++                        this.hurtAndBreak(1, player, hand);
++                    }
++
+                     for (org.bukkit.craftbukkit.block.CraftBlockState snapshot : capturedBlockStates) {
+                         net.minecraft.world.level.block.state.BlockState oldBlock = snapshot.getHandle();
+                         BlockPos newPos = snapshot.getPosition();
+@@ -541,11 +547,10 @@
+                     }
+ 
+                     // Publish only after both event vetoes and the block update have completed.
+-                    if (shaved != null && level.getBlockState(pos) == shaved && player.getItemInHand(hand) == this && !this.isEmpty()) {
++                    if (shavedSnow && level.getBlockState(pos) == shaved) {
+                         boolean silk = net.minecraft.world.item.enchantment.EnchantmentHelper.getItemEnchantmentLevel(
+                             level.registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.ENCHANTMENT)
+                                 .getOrThrow(net.minecraft.world.item.enchantment.Enchantments.SILK_TOUCH), stackBeforeUse) > 0;
+-                        this.hurtAndBreak(1, player, hand);
+                         net.minecraft.world.level.block.Block.popResource(level, pos, new ItemStack(silk ? Items.SNOW : Items.SNOWBALL));
+                         net.minecraft.world.level.block.Blocks.SNOW.defaultBlockState().getSounds(level).breakSound().ifPresent(sound -> level.playSound(null, pos, sound.value(), net.minecraft.sounds.SoundSource.BLOCKS, 1.0F, 1.0F));
+                         level.gameEvent(net.minecraft.world.level.gameevent.GameEvent.BLOCK_CHANGE, pos,
