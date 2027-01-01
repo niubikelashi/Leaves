@@ -70,6 +70,13 @@ public class BotLifecycleProbe extends JavaPlugin implements Listener {
             }, 30);
         }, 30);
     }
+    private final java.util.List<String> replies = new java.util.ArrayList<>();
+    private void expectReply(String key, String command, String expected) {
+        replies.clear();
+        Bukkit.dispatchCommand(actor, command);
+        getLogger().info("PROBE_REPLY " + command + " => " + replies);
+        check(key, replies.equals(java.util.List.of(expected)));
+    }
     private Player actor;
     private World extra;
     private static final String ROOT = "bukkit.command.bot";
@@ -94,7 +101,11 @@ public class BotLifecycleProbe extends JavaPlugin implements Listener {
         var profile = new GameProfile(UUID.randomUUID(), name);
         var nms = new ServerPlayer(server, server.overworld(), profile, ClientInformation.createDefault());
         nms.connection = new ServerGamePacketListenerImpl(server, new BotConnection(), nms, CommonListenerCookie.createInitial(profile, false)) {
-            @Override public void send(Packet<?> packet, ChannelFutureListener listener) {}
+            @Override public void send(Packet<?> packet, ChannelFutureListener listener) {
+                if (nms.getBukkitEntity() == actor && packet instanceof net.minecraft.network.protocol.game.ClientboundSystemChatPacket chat) {
+                    replies.add(chat.content().getString());
+                }
+            }
         };
         nms.snapTo(512.5, 70, 512.5);
         ids.put(profile.id(), nms);
@@ -178,6 +189,15 @@ public class BotLifecycleProbe extends JavaPlugin implements Listener {
                         departing.addAttachment(this, ROOT, true);
                         controls(revoked, departing, () -> {
                         check("extra", present("Abroad") && Bukkit.getBotManager().getBot("Abroad").getWorld() == extra);
+                        expectReply("worldCount", "bot list probe_extra", "probe_extra(1): Abroad");
+                        expectReply("unknownWorld", "bot list missing_world", "Unknown world");
+                        boolean manual = LeavesConfig.modify.fakeplayer.canManualSaveAndLoad;
+                        try {
+                            LeavesConfig.modify.fakeplayer.canManualSaveAndLoad = true;
+                            expectReply("loadUsage", "bot load", "Use /bot load <name> to load a fakeplayer");
+                        } finally {
+                            LeavesConfig.modify.fakeplayer.canManualSaveAndLoad = manual;
+                        }
                         check("unload", Bukkit.unloadWorld(extra, false) && !present("Abroad"));
                         var target = world.getBlockAt(524,71,514);
                         target.setType(Material.SLIME_BLOCK);
