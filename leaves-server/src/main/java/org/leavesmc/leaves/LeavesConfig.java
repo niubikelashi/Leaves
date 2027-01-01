@@ -1188,7 +1188,7 @@ public final class LeavesConfig {
         public boolean forceMinecraftCommand = false;
 
         @GlobalConfig("leaves-packet-event")
-        public boolean leavesPacketEvent = false;
+        public volatile boolean leavesPacketEvent = false;
     }
 
     public static RegionConfig region = new RegionConfig();
