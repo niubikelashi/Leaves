@@ -47,6 +47,7 @@ public class BotActionsProbe extends JavaPlugin implements Listener {
     private ServerBot bot;
     private boolean failed, denyStart, denyStop;
     private int denied, tick, origin;
+    private final List<String> commandStops = new ArrayList<>();
     private String cancel = "";
     private final List<Integer> attempts = new ArrayList<>();
     private final Map<Integer, Runnable> steps = new TreeMap<>();
@@ -86,11 +87,14 @@ public class BotActionsProbe extends JavaPlugin implements Listener {
         if (denyStart) { e.setCancelled(true); denied++; }
     }
     @EventHandler public void stop(BotActionStopEvent e) {
+        if (e.getReason() == BotActionStopEvent.Reason.COMMAND) {
+            commandStops.add(e.getActionName() + ":" + (e.getSender() == viewer.getBukkitEntity()));
+        }
         if (denyStop) { e.setCancelled(true); denied++; }
     }
     @EventHandler public void execute(BotActionExecuteEvent e) {
         if (!e.getActionName().equals("jump")) return;
-        attempts.add(Bukkit.getCurrentTick() - origin);
+        attempts.add(MinecraftServer.getServer().getTickCount() - origin);
         if (cancel.equals("soft")) e.setCancelled(true);
         if (cancel.equals("hard")) e.hardCancel();
         cancel = "";
@@ -128,7 +132,7 @@ public class BotActionsProbe extends JavaPlugin implements Listener {
     }
     private void jump(String args, String mode) {
         attempts.clear();
-        origin = Bukkit.getCurrentTick();
+        origin = MinecraftServer.getServer().getTickCount();
         cancel = mode;
         start("jump " + args);
     }
@@ -140,9 +144,9 @@ public class BotActionsProbe extends JavaPlugin implements Listener {
                 String reply = command(args);
                 check(reply.contains("start <action>") && size()==0, args + " usage=" + reply);
             }
-            for (String args : List.of("start unknown", "start move nonsense", "stop 90", "start jump wrong", "start jump 0 1 2 extra", "start rotation NaN 0", "start look 0 Infinity 0")) {
+            for (String args : List.of("start unknown", "start move nonsense", "stop 90", "start jump wrong", "start jump 0 1 2 extra", "start rotation NaN 0", "start look 0 Infinity 0", "start look NaN 0 0", "start look Director 1 2", "list extra")) {
                 String reply = action(args);
-                check(!reply.isBlank() && !reply.contains("issued") && size()==0, args + " error=" + reply);
+                check(!reply.isBlank() && !reply.contains("issued") && !reply.contains("action list:") && size()==0, args + " error=" + reply);
                 if (size()>0) action("stop all");
             }
             denyStart = true;
@@ -158,7 +162,14 @@ public class BotActionsProbe extends JavaPlugin implements Listener {
         });
         after(4, () -> {
             check(Math.abs(Math.abs(bot.getYRot())-180)<.1,"look player yaw="+bot.getYRot());
-            start("look 8.5 125 6.5");
+            Viewer numeric = new Viewer(MinecraftServer.getServer(), "123", 3);
+            numeric.snapTo(4.5,125,3.5,0,0);
+            reset(0);
+            start("look 123");
+        });
+        after(4, () -> {
+            check(Math.abs(Math.abs(bot.getYRot())-180)<.1,"look numeric player yaw="+bot.getYRot());
+            start("look 123 125 6.5");
         });
         after(4, () -> {
             check(Math.abs(Math.IEEEremainder(bot.getYRot()+90,360))<.1,"look coordinates yaw="+bot.getYRot());
@@ -168,6 +179,7 @@ public class BotActionsProbe extends JavaPlugin implements Listener {
         });
         after(12, () -> {
             check(bot.isShiftKeyDown() && bot.getZ()>6.6,"sneak + move z="+bot.getZ());
+            commandStops.clear();
             denyStop=true;
             String reply=action("stop all");
             denyStop=false;
@@ -176,9 +188,12 @@ public class BotActionsProbe extends JavaPlugin implements Listener {
             String single=action("stop 0");
             denyStop=false;
             check(denied==4 && size()==2 && single.contains("cancelled"),"stop index cancellation="+single);
+            check(commandStops.equals(List.of("sneak:true", "move:true", "sneak:true")),"cancelled stop events="+commandStops);
+            commandStops.clear();
             action("stop 0");
             check(!bot.isShiftKeyDown() && size()==1 && action("list").contains("0 move"),"stop by index");
             action("stop all");
+            check(commandStops.equals(List.of("sneak:true", "move:true")),"successful stop index/all events="+commandStops);
             check(size()==0 && bot.zza==0,"stop all"); reset(0);
         });
         after(5, () -> jump("4 16 2", ""));
@@ -260,6 +275,12 @@ public class BotActionsProbe extends JavaPlugin implements Listener {
             after(6, () -> check(bot.isUsingItem(),use+" active"));
             after(34, () -> check(size()==0 && bot.getFoodData().getFoodLevel()>6 && (use.equals("use_offhand") ? holding(Material.APPLE,Material.AIR) : holding(Material.AIR,Material.BREAD)),use+" food="+bot.getFoodData().getFoodLevel()+" main="+bot.getMainHandItem()+" off="+bot.getOffhandItem()));
         }
+        after(5, () -> {
+            reset(0); bot.getFoodData().setFoodLevel(6); hands(Material.AIR,Material.BREAD);
+            start("use_auto 0 20 1 -1");
+        });
+        after(6, () -> check(bot.isUsingItem() && bot.getUsedItemHand()==net.minecraft.world.InteractionHand.OFF_HAND,"auto chose offhand"));
+        after(34, () -> check(size()==0 && bot.getFoodData().getFoodLevel()==11 && holding(Material.AIR,Material.AIR),"auto ate offhand bread food="+bot.getFoodData().getFoodLevel()));
         after(3, () -> {
             reset(0); hands(Material.BOW,Material.ARROW); start("use 0 20 1 12");
         });
