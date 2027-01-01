@@ -1,0 +1,22 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: compat-bot <compat-bot@localhost>
+Date: Fri, 1 Jan 2027 17:13:15 +0800
+Subject: [PATCH] Keep trapdoor wire only in legacy support mode
+
+---
+ net/minecraft/world/level/block/TrapDoorBlock.java | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/net/minecraft/world/level/block/TrapDoorBlock.java b/net/minecraft/world/level/block/TrapDoorBlock.java
+index ca43bd96489e0c9518442179e31e3826e0a98ddc..1675f6a2da01c97c7139712440232648220e9326 100644
+--- a/net/minecraft/world/level/block/TrapDoorBlock.java
++++ b/net/minecraft/world/level/block/TrapDoorBlock.java
+@@ -135,7 +135,7 @@ public class TrapDoorBlock extends HorizontalDirectionalBlock implements SimpleW
+                 boolean open = state.getValue(TrapDoorBlock.OPEN) != signal;
+                 // note: this must run before any state for this block/its neighbours are written to the world
+                 // we allow the redstone event to fire so that plugins can block
+-                if (signal && open) { // if we are now powered and it caused the trap door to open
++                if (signal && open && !org.leavesmc.leaves.LeavesConfig.modify.oldMC.updater.redstoneIgnoreUpwardsUpdate) { // if we are now powered and it caused the trap door to open
+                     // in this case, first check for the redstone on top first
+                     BlockPos abovePos = pos.above();
+                     BlockState above = level.getBlockState(abovePos);
