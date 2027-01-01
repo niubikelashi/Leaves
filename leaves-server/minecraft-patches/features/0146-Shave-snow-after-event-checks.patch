@@ -1,0 +1,73 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: compat-bot <compat-bot@localhost>
+Date: Sat, 2 Jan 2027 01:18:00 +0800
+Subject: [PATCH] Shave one snow layer through the player placement transaction
+
+---
+diff --git a/net/minecraft/world/item/ItemStack.java b/net/minecraft/world/item/ItemStack.java
+--- a/net/minecraft/world/item/ItemStack.java
++++ b/net/minecraft/world/item/ItemStack.java
+@@ -378,6 +378,23 @@
+         if (player != null && !player.getAbilities().mayBuild && !this.canPlaceOnBlockInAdventureMode(new BlockInWorld(context.getLevel(), pos, false))) {
+             return InteractionResult.PASS;
+         } else {
++            BlockState shaved = null;
++            if (player != null && org.leavesmc.leaves.LeavesConfig.modify.shaveSnowLayers
++                && context.getClickedFace() != net.minecraft.core.Direction.DOWN
++                && this.is(net.minecraft.tags.ItemTags.SHOVELS) && this.has(DataComponents.BLOCK_TRANSFORMER)) {
++                BlockState snow = context.getLevel().getBlockState(pos);
++                if (snow.is(net.minecraft.world.level.block.Blocks.SNOW)) {
++                    var layers = net.minecraft.world.level.block.SnowLayerBlock.LAYERS;
++                    int count = snow.getValue(layers);
++                    shaved = count == 1 ? net.minecraft.world.level.block.Blocks.AIR.defaultBlockState() : snow.setValue(layers, count - 1);
++                    if (!org.bukkit.craftbukkit.event.CraftEventFactory.callEntityChangeBlockEvent(player, pos, shaved)
++                        || context.getLevel().getBlockState(pos) != snow || player.getItemInHand(context.getHand()) != this
++                        || this.isEmpty()) {
++                        return InteractionResult.FAIL;
++                    }
++                }
++            }
++
+             ItemStack stackBeforeUse = this.copy();
+             Item usedItem = this.getItem();
+             // CraftBukkit start - handle all block place event logic here
+@@ -399,7 +416,9 @@
+             org.bukkit.TreeType treeType;
+             InteractionResult result;
+             try {
+-                result = usedItem.useOn(context);
++                result = shaved == null ? usedItem.useOn(context)
++                    : level.setBlock(pos, shaved, net.minecraft.world.level.block.Block.UPDATE_ALL_IMMEDIATE)
++                        ? InteractionResult.SUCCESS_SERVER : InteractionResult.FAIL;
+             } finally {
+                 level.captureBlockStates = false;
+                 level.captureTreeGeneration = false;
+@@ -461,7 +480,8 @@
+                     placeEvent = org.bukkit.craftbukkit.event.CraftEventFactory.callBlockPlaceEvent(level, player, hand, capturedBlockStates.getFirst(), pos);
+                 }
+ 
+-                if (placeEvent != null && (placeEvent.isCancelled() || !placeEvent.canBuild())) {
++                if ((placeEvent != null && (placeEvent.isCancelled() || !placeEvent.canBuild()))
++                    || (shaved != null && (player.getItemInHand(hand) != this || this.isEmpty()))) {
+                     result = InteractionResult.FAIL; // cancel placement
+                     // PAIL: Remove this when MC-99075 fixed
+                     player.containerMenu.forceHeldSlot(hand);
+@@ -499,6 +519,18 @@
+                         level.notifyAndUpdatePhysics(newPos, null, oldBlock, block, level.getBlockState(newPos), snapshot.getFlags(), net.minecraft.world.level.block.Block.UPDATE_LIMIT); // send null chunk as chunk.k() returns false by this point
+                     }
+ 
++                    // Publish only after both event vetoes and the block update have completed.
++                    if (shaved != null && level.getBlockState(pos) == shaved && player.getItemInHand(hand) == this && !this.isEmpty()) {
++                        boolean silk = net.minecraft.world.item.enchantment.EnchantmentHelper.getItemEnchantmentLevel(
++                            level.registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.ENCHANTMENT)
++                                .getOrThrow(net.minecraft.world.item.enchantment.Enchantments.SILK_TOUCH), stackBeforeUse) > 0;
++                        this.hurtAndBreak(1, player, hand);
++                        net.minecraft.world.level.block.Block.popResource(level, pos, new ItemStack(silk ? Items.SNOW : Items.SNOWBALL));
++                        net.minecraft.world.level.block.Blocks.SNOW.defaultBlockState().getSounds(level).breakSound().ifPresent(sound -> level.playSound(null, pos, sound.value(), net.minecraft.sounds.SoundSource.BLOCKS, 1.0F, 1.0F));
++                        level.gameEvent(net.minecraft.world.level.gameevent.GameEvent.BLOCK_CHANGE, pos,
++                            net.minecraft.world.level.gameevent.GameEvent.Context.of(player, shaved));
++                    }
++
+                     BlockPos placedPos = success.paperSuccessContext().placedPos();
+                     if (usedItem == Items.WITHER_SKELETON_SKULL && placedPos != null) { // Special case skulls to allow wither spawns to be cancelled
+                         net.minecraft.world.level.block.entity.BlockEntity blockEntity = level.getBlockEntity(placedPos);
