@@ -1,0 +1,26 @@
+From 11a8f228f91559dddf5ab95b225495a45b8655fe Mon Sep 17 00:00:00 2001
+From: compat-bot <compat-bot@localhost>
+Date: Fri, 1 Jan 2027 17:48:56 +0800
+Subject: [PATCH 109/117] Open protected containers behind frames without
+ stealing item insertion
+
+---
+ net/minecraft/world/entity/decoration/ItemFrame.java | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/net/minecraft/world/entity/decoration/ItemFrame.java b/net/minecraft/world/entity/decoration/ItemFrame.java
+index 9b39da8..47d6881 100644
+--- a/net/minecraft/world/entity/decoration/ItemFrame.java
++++ b/net/minecraft/world/entity/decoration/ItemFrame.java
+@@ -381,6 +381,11 @@ public class ItemFrame extends HangingEntity {
+         }
+ 
+         if (!player.level().isClientSide()) {
++            if (org.leavesmc.leaves.LeavesConfig.modify.containerPassthrough && !player.isShiftKeyDown()
++                && (frameHasItem || !hasHeldItem) && !this.isRemoved() && player instanceof net.minecraft.server.level.ServerPlayer serverPlayer) {
++                var result = serverPlayer.gameMode.tryContainerBehind(this.pos.relative(this.getDirection().getOpposite()), this.getDirection(), hand);
++                if (result != InteractionResult.PASS) return result;
++            }
+             if (!frameHasItem) {
+                 if (hasHeldItem && !this.isRemoved()) {
+                     MapItemSavedData data = MapItem.getSavedData(itemStack, this.level());
