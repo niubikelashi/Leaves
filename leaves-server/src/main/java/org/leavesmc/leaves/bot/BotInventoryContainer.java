@@ -124,7 +124,7 @@ public class BotInventoryContainer extends Inventory {
         return player == this.viewer && canOpen(player, this.player);
     }
 
-    static boolean canOpen(Player viewer, Player owner) {
+    public static boolean canOpen(Player viewer, Player owner) {
         return org.leavesmc.leaves.LeavesConfig.modify.fakeplayer.canOpenInventory
             && !owner.isRemoved() && !viewer.isRemoved() && viewer.level() == owner.level()
             && viewer.distanceToSqr(owner) <= 64.0 && BotList.canControl(viewer.getBukkitEntity());
