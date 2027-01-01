@@ -110,12 +110,10 @@ public class CounterCommand extends LeavesSubcommand {
 
     private static class ColorNode extends LiteralNode {
         private final DyeColor color;
-        private final HopperCounter counter;
 
         private ColorNode(@NotNull DyeColor color) {
             super(color.getName());
             this.color = color;
-            this.counter = HopperCounter.getCounter(color);
             children(
                 ResetNode::new,
                 RealtimeNode::new
@@ -129,7 +127,7 @@ public class CounterCommand extends LeavesSubcommand {
         }
 
         private void displayCounter(CommandSender sender, boolean realTime) {
-            for (Component component : counter.format(MinecraftServer.getServer(), realTime)) {
+            for (Component component : HopperCounter.getCounter(color).format(MinecraftServer.getServer(), realTime)) {
                 sender.sendMessage(component);
             }
         }
@@ -141,7 +139,7 @@ public class CounterCommand extends LeavesSubcommand {
 
             @Override
             protected boolean execute(@NotNull CommandContext context) {
-                counter.reset(MinecraftServer.getServer());
+                HopperCounter.getCounter(color).reset(MinecraftServer.getServer());
                 context.getSender().sendMessage(join(spaces(),
                     text("Restarted counter", GRAY),
                     text(color.getName(), TextColor.color(org.bukkit.DyeColor.valueOf(color.name()).getColor().asRGB()))
