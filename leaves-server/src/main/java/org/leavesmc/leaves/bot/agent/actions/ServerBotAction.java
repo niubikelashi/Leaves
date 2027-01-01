@@ -33,7 +33,29 @@ public abstract class ServerBotAction<E extends ServerBotAction<E>> {
     private int tickToNext;
     private int numberRemaining;
     private boolean cancel;
-    private long generation;
+    private Run generation = new Run(this);
+
+    // The action and its UUID can both be reused by a synchronous listener.
+    public record Run(ServerBotAction<?> action) {
+        public boolean isActive(List<ServerBotAction<?>> actions) {
+            return this == action.generation && actions.contains(action);
+        }
+
+        public boolean detach(List<ServerBotAction<?>> actions) {
+            return this == action.generation && actions.remove(action);
+        }
+    }
+
+    public Run currentRun() {
+        return generation;
+    }
+
+    public static List<Run> snapshot(List<ServerBotAction<?>> actions) {
+        if (actions.isEmpty()) return List.of();
+        List<Run> runs = new java.util.ArrayList<>(actions.size());
+        for (var action : actions) runs.add(action.currentRun());
+        return runs;
+    }
 
     private Consumer<E> onFail;
     private Consumer<E> onSuccess;
@@ -56,7 +78,7 @@ public abstract class ServerBotAction<E extends ServerBotAction<E>> {
     public abstract Object asCraft();
 
     public void init() {
-        this.generation++;
+        this.generation = new Run(this);
         this.tickToNext = initialTickDelay;
         this.numberRemaining = this.getDoNumber();
         this.setCancelled(false);
@@ -74,7 +96,7 @@ public abstract class ServerBotAction<E extends ServerBotAction<E>> {
             BotActionExecuteEvent event = new BotActionExecuteEvent(bot.getBukkitEntity(), name, uuid);
 
             // A listener can stop and re-add the same instance, resetting its cancellation flag.
-            long run = this.generation;
+            Run run = this.generation;
             event.callEvent();
             if (run != this.generation || this.cancel || bot.isRemoved()) return;
             if (event.getResult() == BotActionExecuteEvent.Result.SOFT_CANCEL) {
