@@ -90,7 +90,16 @@ public class BotLifecycleProbe extends JavaPlugin implements Listener {
             cancelledCreate = true;
         }
     }
+    private boolean reenter, nestedResult;
+    private int accessRemovals;
     @EventHandler public void remove(BotRemoveEvent e) {
+        if (e.getBot().getName().equals("Access")) {
+            accessRemovals++;
+            if (reenter) {
+                reenter = false;
+                nestedResult = e.getBot().remove(false);
+            }
+        }
         if (veto && e.getBot().getName().equals("Access")) {
             e.setCancelled(true);
             cancelledRemove = true;
@@ -184,6 +193,17 @@ public class BotLifecycleProbe extends JavaPlugin implements Listener {
                     Bukkit.dispatchCommand(actor, "bot remove Access");
                     later(() -> {
                         check("removeVeto", cancelledRemove && present("Access"));
+                        var access = Bukkit.getBotManager().getBot("Access");
+                        var handle = org.leavesmc.leaves.bot.BotList.INSTANCE.getBotByName("Access");
+                        boolean originalResume = handle.resume;
+                        cancelledRemove = false;
+                        check("apiRemoveVeto", !access.remove(false) && cancelledRemove && present("Access"));
+                        cancelledRemove = false;
+                        check("apiResumeVeto", !access.remove(true, !originalResume) && cancelledRemove && present("Access"));
+                        check("apiResumePreserved", handle.resume == originalResume);
+                        accessRemovals = 0;
+                        reenter = true;
+                        check("apiRemoveReentry", !access.remove(false) && !reenter && !nestedResult && accessRemovals == 1);
                         veto = false;
                         var departing = online("Leaving");
                         departing.addAttachment(this, ROOT, true);
@@ -214,7 +234,18 @@ public class BotLifecycleProbe extends JavaPlugin implements Listener {
                             toggle(false);
                             toggle(true);
                             Bukkit.dispatchCommand(actor, "bot create Reenabled");
-                            later(() -> finish(present("Reenabled") && !present("Stale") && !present("Pending") && !present("Blocked")), 100);
+                            Bukkit.dispatchCommand(actor, "bot create Access");
+                            later(() -> {
+                                var manager = Bukkit.getBotManager();
+                                var replacement = manager.getBot("Access");
+                                int before = accessRemovals;
+                                check("apiStale", !access.remove(false) && accessRemovals == before);
+                                check("apiReplacement", replacement != null && replacement != access
+                                    && manager.getBot("Access") == replacement && manager.getBot(replacement.getUniqueId()) == replacement);
+                                check("apiSuccess", replacement != null && replacement.remove(false, false) && !present("Access")
+                                    && manager.getBot(replacement.getUniqueId()) == null);
+                                finish(present("Reenabled") && !present("Stale") && !present("Pending") && !present("Blocked"));
+                            }, 100);
                         }, 100);
                         });
                     }, 10);
