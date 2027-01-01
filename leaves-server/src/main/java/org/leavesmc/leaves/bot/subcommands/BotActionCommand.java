@@ -43,6 +43,10 @@ public class BotActionCommand implements LeavesSubcommand {
 
         switch (args[1].toLowerCase()) {
             case "list" -> {
+                if (args.length != 2) {
+                    sendUsage(sender);
+                    return;
+                }
                 sender.sendMessage(bot.getScoreboardName() + "'s action list:");
                 for (int i = 0; i < bot.getBotActions().size(); i++) {
                     sender.sendMessage(i + " " + bot.getBotActions().get(i).getName());
