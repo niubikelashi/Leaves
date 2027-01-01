@@ -55,8 +55,11 @@ def run_case(jar: Path, case: str) -> None:
             target = cache / (lang + '.json')
             if data is not None:
                 target.write_bytes(data)
-            (work / 'leaves.yml').write_text(f'settings:\n  misc:\n    server-lang: {lang}\n')
+            (work / 'leaves.yml').write_text(f'settings:\n  misc:\n    server-lang: {lang}\n    bstats-privacy-mode: {str(mode == "local").lower()}\n')
             run_server(work, java, mode)
+            metrics = work / 'plugins/bStats/config.yml'
+            assert metrics.exists() == (mode != 'local'), (mode, metrics)
+            print('PROBE_OK metrics config', mode, metrics.exists())
             assert target.read_bytes() == data if data is not None else not target.exists()
     elif case == 'rules':
         (work / 'config').mkdir(exist_ok=True)
