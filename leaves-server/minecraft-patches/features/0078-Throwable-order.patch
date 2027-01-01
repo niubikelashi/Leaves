@@ -1,0 +1,38 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: compat-bot <compat-bot@localhost>
+Date: Fri, 1 Jan 2027 16:07:58 +0800
+Subject: [PATCH] Restore optional legacy throwable physics and stop after
+ removal
+
+Adapt Leaves 0123 by violetc <58360096+s-yh-china@users.noreply.github.com>.
+---
+ .../entity/projectile/ThrowableProjectile.java   | 16 ++++++++++++++++
+ 1 file changed, 16 insertions(+)
+
+diff --git a/net/minecraft/world/entity/projectile/ThrowableProjectile.java b/net/minecraft/world/entity/projectile/ThrowableProjectile.java
+index 4e8a744f826ce1ec3d2c14545c59e6521ec570ca..77dbc44f222658a515408a438675194000600cae 100644
+--- a/net/minecraft/world/entity/projectile/ThrowableProjectile.java
++++ b/net/minecraft/world/entity/projectile/ThrowableProjectile.java
+@@ -42,6 +42,22 @@ public abstract class ThrowableProjectile extends Projectile {
+     @Override
+     public void tick() {
+         this.handleFirstTickBubbleColumn();
++        if (org.leavesmc.leaves.LeavesConfig.modify.oldMC.oldThrowableProjectileTickOrder) {
++            super.tick();
++            if (!this.isAlive()) return;
++            HitResult hit = ProjectileUtil.getHitResultOnMoveVector(this, this::canHitEntity);
++            if (hit.getType() != HitResult.Type.MISS) {
++                this.preHitTargetOrDeflectSelf(hit);
++                if (!this.isAlive()) return;
++            }
++            Vec3 destination = this.position().add(this.getDeltaMovement());
++            this.updateRotation();
++            this.applyInertia();
++            this.applyGravity();
++            this.setPos(destination);
++            this.applyEffectsFromBlocks();
++            return;
++        }
+         this.applyGravity();
+         this.applyInertia();
+         HitResult result = ProjectileUtil.getHitResultOnMoveVector(this, this::canHitEntity);
