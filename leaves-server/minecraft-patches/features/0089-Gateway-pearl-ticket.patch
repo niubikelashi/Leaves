@@ -1,0 +1,27 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: compat-bot <compat-bot@localhost>
+Date: Fri, 1 Jan 2027 16:47:06 +0800
+Subject: [PATCH] Suppress the extra pearl ticket only for opted-out gateway
+ teleports
+
+---
+ .../throwableitemprojectile/ThrownEnderpearl.java           | 6 ++++--
+ 1 file changed, 4 insertions(+), 2 deletions(-)
+
+diff --git a/net/minecraft/world/entity/projectile/throwableitemprojectile/ThrownEnderpearl.java b/net/minecraft/world/entity/projectile/throwableitemprojectile/ThrownEnderpearl.java
+index 5b3d997fa4a91accfc1692ecfd9e17a0fc6b0416..6fffa55c9ea65608ab8fe9518aa1b02ebd30b30d 100644
+--- a/net/minecraft/world/entity/projectile/throwableitemprojectile/ThrownEnderpearl.java
++++ b/net/minecraft/world/entity/projectile/throwableitemprojectile/ThrownEnderpearl.java
+@@ -209,8 +209,10 @@ public class ThrownEnderpearl extends ThrowableItemProjectile {
+     @Override
+     public @Nullable Entity teleport(final TeleportTransition transition) {
+         Entity newEntity = super.teleport(transition);
+-        if (newEntity != null) {
+-            if (!this.level().paperConfig().misc.legacyEnderPearlBehavior) newEntity.placePortalTicket(BlockPos.containing(newEntity.position())); // Paper - Allow using old ender pearl behavior
++        if (newEntity != null && !this.level().paperConfig().misc.legacyEnderPearlBehavior
++            && !(transition.cause() == org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.END_GATEWAY
++                && org.leavesmc.leaves.LeavesConfig.modify.oldMC.disableGatewayPortalEntityTicking)) {
++            newEntity.placePortalTicket(BlockPos.containing(newEntity.position()));
+         }
+ 
+         return newEntity;
