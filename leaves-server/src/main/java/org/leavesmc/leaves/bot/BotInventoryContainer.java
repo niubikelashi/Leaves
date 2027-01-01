@@ -31,9 +31,12 @@ public class BotInventoryContainer extends Inventory {
 
     private final Inventory original;
 
-    public BotInventoryContainer(Inventory original) {
+    private final Player viewer;
+
+    public BotInventoryContainer(Inventory original, Player viewer) {
         super(original.player, original.equipment);
         this.original = original;
+        this.viewer = viewer;
     }
 
     @Override
@@ -53,6 +56,7 @@ public class BotInventoryContainer extends Inventory {
     }
 
     public int convertSlot(int slot) {
+        if (!stillValid(this.viewer)) return -999;
         return switch (slot) {
             // Mainhand is always store at slot 0
             case 6 -> 0;
@@ -117,9 +121,12 @@ public class BotInventoryContainer extends Inventory {
 
     @Override
     public boolean stillValid(@Nonnull Player player) {
-        if (this.player.isRemoved()) {
-            return false;
-        }
-        return !(player.distanceToSqr(this.player) > 64.0);
+        return player == this.viewer && canOpen(player, this.player);
+    }
+
+    static boolean canOpen(Player viewer, Player owner) {
+        return org.leavesmc.leaves.LeavesConfig.modify.fakeplayer.canOpenInventory
+            && !owner.isRemoved() && !viewer.isRemoved() && viewer.level() == owner.level()
+            && viewer.distanceToSqr(owner) <= 64.0 && BotList.canControl(viewer.getBukkitEntity());
     }
 }
