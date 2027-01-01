@@ -1,0 +1,59 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: compat-bot <compat-bot@localhost>
+Date: Fri, 1 Jan 2027 22:17:00 +0800
+Subject: [PATCH] Reject unsupported Linear regions before opening Anvil storage
+
+---
+diff --git a/net/minecraft/server/Main.java b/net/minecraft/server/Main.java
+--- a/net/minecraft/server/Main.java
++++ b/net/minecraft/server/Main.java
+@@ -201,4 +201,29 @@
+             ManagementServer jsonRpcServer = JsonRpc.create(settings, notificationManager);
+             String levelName = Optional.ofNullable((String) options.valueOf("world")).orElse(settings.getProperties().levelName); // CraftBukkit
++            // Leaves - fail before the world lock, upgrade or server thread is started.
++            File leavesSettings = (File) options.valueOf("leaves-settings");
++            if (leavesSettings.isFile()) {
++                var leavesYaml = new org.bukkit.configuration.file.YamlConfiguration();
++                leavesYaml.load(leavesSettings);
++                if ("linear".equalsIgnoreCase(leavesYaml.getString("settings.region.format", "").trim())) {
++                    LOGGER.error("Unsupported Linear region format in settings.region.format; convert a backup to Anvil first.");
++                    return;
++                }
++            }
++            var worldRoot = universePath.toPath().resolve(levelName);
++            var linearName = java.util.regex.Pattern.compile("r\\.-?[0-9]+\\.-?[0-9]+\\.linear");
++            for (String subdir : java.util.List.of("dimensions", "region", "entities", "poi", "DIM-1", "DIM1")) {
++                var root = worldRoot.resolve(subdir);
++                if (java.nio.file.Files.notExists(root)) continue;
++                try (var paths = java.nio.file.Files.find(root, Integer.MAX_VALUE, (path, attrs) ->
++                        !attrs.isDirectory() && linearName.matcher(path.getFileName().toString()).matches()
++                        && java.util.Set.of("region", "entities", "poi").contains(path.getParent().getFileName().toString()))) {
++                    var linear = paths.findFirst();
++                    if (linear.isPresent()) {
++                        LOGGER.error("Unsupported Linear region file: {}; convert a backup to Anvil first.", linear.get());
++                        return;
++                    }
++                }
++            }
+             LevelStorageSource levelStorageSource = LevelStorageSource.createDefault(universePath.toPath());
+             LevelStorageSource.LevelStorageAccess access = levelStorageSource.validateAndCreateAccess(levelName);
+diff --git a/net/minecraft/world/level/chunk/storage/RegionFileStorage.java b/net/minecraft/world/level/chunk/storage/RegionFileStorage.java
+--- a/net/minecraft/world/level/chunk/storage/RegionFileStorage.java
++++ b/net/minecraft/world/level/chunk/storage/RegionFileStorage.java
+@@ -223,4 +223,16 @@
+     public RegionFileStorage(final RegionStorageInfo info, final Path folder, final boolean sync) {
++        // Leaves - never treat existing Linear chunks, entities or POI as missing Anvil data.
++        try (var files = java.nio.file.Files.newDirectoryStream(folder, "*.linear")) {
++            for (Path file : files) {
++                if (file.getFileName().toString().matches("r\\.-?[0-9]+\\.-?[0-9]+\\.linear")) {
++                    throw new IllegalStateException("Unsupported Linear region file: " + file + "; convert a backup to Anvil first.");
++                }
++            }
++        } catch (java.nio.file.NoSuchFileException absent) {
++            // New world or dimension; the storage directory is created lazily.
++        } catch (IOException error) {
++            throw new java.io.UncheckedIOException("Cannot check region storage " + folder, error);
++        }
+         this.folder = folder;
+         this.sync = sync;
+         this.info = info;
