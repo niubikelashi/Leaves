@@ -1,0 +1,31 @@
+From fcf9d1b015eac921a97c8b09caf26145f72ffeed Mon Sep 17 00:00:00 2001
+From: compat-bot <compat-bot@localhost>
+Date: Fri, 1 Jan 2027 18:39:14 +0800
+Subject: [PATCH] Honor legacy item wear without storing negative damage
+
+---
+ net/minecraft/world/item/ItemStack.java | 8 ++++++--
+ 1 file changed, 6 insertions(+), 2 deletions(-)
+
+diff --git a/net/minecraft/world/item/ItemStack.java b/net/minecraft/world/item/ItemStack.java
+index 80c34b7..45ac1e8 100644
+--- a/net/minecraft/world/item/ItemStack.java
++++ b/net/minecraft/world/item/ItemStack.java
+@@ -593,11 +593,15 @@ public final class ItemStack implements DataComponentHolder, ItemInstance {
+     }
+ 
+     public int getDamageValue() {
+-        return Math.clamp(this.getOrDefault(DataComponents.DAMAGE, 0).intValue(), 0, this.getMaxDamage());
++        return this.leavesBoundDamage(this.getOrDefault(DataComponents.DAMAGE, 0));
+     }
+ 
+     public void setDamageValue(final int value) {
+-        this.set(DataComponents.DAMAGE, Math.clamp(value, 0, this.getMaxDamage()));
++        this.set(DataComponents.DAMAGE, this.leavesBoundDamage(value));
++    }
++
++    private int leavesBoundDamage(final int value) {
++        return org.leavesmc.leaves.LeavesConfig.modify.oldMC.disableItemDamageCheck ? Math.max(value, 0) : Math.clamp(value, 0, this.getMaxDamage());
+     }
+ 
+     public int getMaxDamage() {
