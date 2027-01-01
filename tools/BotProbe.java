@@ -23,6 +23,27 @@ public class BotProbe extends JavaPlugin implements Listener {
             finish(false);
             return true;
         }
+        if (args.length > 0) {
+            String phase = args[0];
+            getLogger().info("PROBE_PHASE " + phase + " initial=" + manager.getBots().size());
+            if (phase.startsWith("empty")) {
+                finish(manager.getBots().isEmpty());
+                return true;
+            }
+            if (phase.equals("resume1")) {
+                boolean restored = manager.getBots().size() == 1;
+                if (restored) Bukkit.dispatchCommand(sender, "bot remove " + manager.getBots().iterator().next().getName());
+                Bukkit.getScheduler().runTaskLater(this, () -> finish(restored && manager.getBots().isEmpty()), 10L);
+                return true;
+            }
+            Bukkit.dispatchCommand(sender, "bot create Probe Probe world 512.5 70 512.5");
+            Bukkit.dispatchCommand(sender, "leaves:bot create Other Other world 513.5 70 512.5");
+            Bukkit.getScheduler().runTaskLater(this, () -> {
+                if (phase.equals("disabled1")) finish(manager.getBots().isEmpty());
+                else finish(manager.getBots().size() == 1);
+            }, 100L);
+            return true;
+        }
         Bukkit.getPluginManager().registerEvents(this, this);
         var world = Bukkit.getWorlds().getFirst();
         world.getBlockAt(512, 69, 512).setType(Material.STONE);
