@@ -4,15 +4,12 @@ Date: Fri, 1 Jan 2027 15:19:09 +0800
 Subject: [PATCH] Process merged experience in fast modes with pickup cooldown
  and mending events
 
----
- net/minecraft/world/entity/ExperienceOrb.java | 18 +++++++++++-------
- 1 file changed, 11 insertions(+), 7 deletions(-)
 
 diff --git a/net/minecraft/world/entity/ExperienceOrb.java b/net/minecraft/world/entity/ExperienceOrb.java
-index 0a63e730be88f9e2bb9426ada481bd9dc54efde1..3542557c5d1128598fc9cc51ae0e41b87821c7e0 100644
+index 0a63e730be88f9e2bb9426ada481bd9dc54efde1..e36147914a462a0e4fe860c66c1333b3bcc09bab 100644
 --- a/net/minecraft/world/entity/ExperienceOrb.java
 +++ b/net/minecraft/world/entity/ExperienceOrb.java
-@@ -367,14 +367,18 @@ public class ExperienceOrb extends Entity {
+@@ -367,14 +367,19 @@ public class ExperienceOrb extends Entity {
      public void playerTouch(final Player player) {
          if (player instanceof ServerPlayer serverPlayer) {
              if (player.takeXpDelay == 0 && new com.destroystokyo.paper.event.player.PlayerPickupExperienceEvent(serverPlayer.getBukkitEntity(), (org.bukkit.entity.ExperienceOrb) this.getBukkitEntity()).callEvent()) { // Paper - PlayerPickupExperienceEvent
@@ -32,6 +29,7 @@ index 0a63e730be88f9e2bb9426ada481bd9dc54efde1..3542557c5d1128598fc9cc51ae0e41b8
 +                    }
 +
 +                    this.count--;
++                    if (player.takeXpDelay != 0) break; // Plugins may set a cooldown while mending or granting XP.
                  }
 -
 -                this.count--;
