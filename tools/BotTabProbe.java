@@ -32,6 +32,10 @@ public class BotTabProbe extends JavaPlugin {
     private void suggest(ServerPlayer player, String input, String... wanted) {
         var sender = player.getBukkitEntity();
         var reader = new StringReader(input);
+        if (input.equals("/bot ")) {
+            var tree = MinecraftServer.getServer().getCommands().suggestionBox().buildUsableCommandRoot(player);
+            check((tree.getChild("bot") != null) == (wanted.length != 0), "root visible=" + (tree.getChild("bot") != null) + " expected=" + (wanted.length != 0));
+        }
         reader.skip();
         var dispatcher = MinecraftServer.getServer().getCommands().upstreamDispatcher;
         var parse = dispatcher.parse(reader, player.createCommandSourceStack());
@@ -45,6 +49,20 @@ public class BotTabProbe extends JavaPlugin {
     private volatile ClientboundCommandsPacket tree;
     private final Map<Integer, ClientboundCommandSuggestionsPacket> responses = new ConcurrentHashMap<>();
     private static final String[] ACTIONS = {"attack", "break", "drop", "fish", "jump", "look", "rotation", "sneak", "swim", "use_auto", "use", "use_offhand", "use_on", "use_on_offhand", "use_to", "use_to_offhand"};
+    private boolean advertised(ClientboundCommandsPacket commands) {
+        var root = commands.getRoot(new ClientboundCommandsPacket.NodeBuilder<Object>() {
+            public ArgumentBuilder<Object, ?> createLiteral(String id) { return LiteralArgumentBuilder.literal(id); }
+            public ArgumentBuilder<Object, ?> createArgument(String id, ArgumentType<?> type, CustomSuggestion custom) {
+                var arg = RequiredArgumentBuilder.<Object, Object>argument(id, (ArgumentType<Object>) type);
+                if (custom != null) arg.suggests((context, builder) -> builder.buildFuture());
+                return arg;
+            }
+            public ArgumentBuilder<Object, ?> configure(ArgumentBuilder<Object, ?> arg, boolean executable, boolean restricted) { return arg; }
+        });
+        var bot = root.getChild("bot");
+        if (bot != null) check(bot.getChildren().stream().anyMatch(n -> n instanceof com.mojang.brigadier.tree.ArgumentCommandNode<?,?> a && a.getCustomSuggestions() != null), "client tree bot has suggestion provider");
+        return bot != null;
+    }
     private void packets(ServerPlayer player) throws Exception {
         var field = ServerGamePacketListenerImpl.class.getDeclaredField("commandSuggestionsProvider");
         field.setAccessible(true);
@@ -60,17 +78,7 @@ public class BotTabProbe extends JavaPlugin {
                     if (--remaining == 0) throw new AssertionError("no tree or suggestion response at " + index);
                     if (tree == null) return;
                     if (!sent && index == 0) {
-                        var root = tree.getRoot(new ClientboundCommandsPacket.NodeBuilder<Object>() {
-                            public ArgumentBuilder<Object, ?> createLiteral(String id) { return LiteralArgumentBuilder.literal(id); }
-                            public ArgumentBuilder<Object, ?> createArgument(String id, ArgumentType<?> type, CustomSuggestion custom) {
-                                var arg = RequiredArgumentBuilder.<Object, Object>argument(id, (ArgumentType<Object>) type);
-                                if (custom != null) arg.suggests((context, builder) -> builder.buildFuture());
-                                return arg;
-                            }
-                            public ArgumentBuilder<Object, ?> configure(ArgumentBuilder<Object, ?> arg, boolean executable, boolean restricted) { return arg; }
-                        });
-                        var bot = root.getChild("bot");
-                        check(bot != null && bot.getChildren().stream().anyMatch(n -> n instanceof com.mojang.brigadier.tree.ArgumentCommandNode<?,?> a && a.getCustomSuggestions() != null), "client tree bot has suggestion provider");
+                        check(advertised(tree), "authorized bot tree");
                     }
                     // The synthetic connection is not ticked by the network manager.
                     provider.tick();
@@ -91,6 +99,9 @@ public class BotTabProbe extends JavaPlugin {
                         }, "packet '" + input + "'=" + returned + " range=" + response.start() + ":" + response.length());
                     sent = false;
                     if (++index < requests.size()) return;
+                    cancel();
+                    onlineReload();
+                    return;
                 } catch (Throwable e) {
                     e.printStackTrace();
                     failed = true;
@@ -100,7 +111,87 @@ public class BotTabProbe extends JavaPlugin {
             }
         }.runTaskTimer(this, 1L, 1L);
     }
+    private void onlineReload() {
+        var server = MinecraftServer.getServer();
+        var profile = new GameProfile(UUID.randomUUID(), "ReloadViewer");
+        var player = new ServerPlayer(server, server.overworld(), profile, ClientInformation.createDefault());
+        var pipe = new io.netty.channel.embedded.EmbeddedChannel();
+        var link = new BotConnection() {
+            { channel = pipe; address = new java.net.InetSocketAddress("127.0.0.1", 12345); }
+            @Override public <T extends net.minecraft.network.PacketListener> void setupInboundProtocol(net.minecraft.network.ProtocolInfo<T> info, T listener) {}
+            @Override public void setupOutboundProtocol(net.minecraft.network.ProtocolInfo<?> protocol) {}
+            @Override public void send(Packet<?> packet, ChannelFutureListener listener, boolean flush) {
+                if (packet instanceof ClientboundCommandsPacket commands) tree = commands;
+            }
+        };
+        tree = null;
+        player.getBukkitEntity().addAttachment(this, "bukkit.command.bot", true);
+        server.getPlayerList().placeNewPlayer(link, player, CommonListenerCookie.createInitial(profile, false));
+        new org.bukkit.scheduler.BukkitRunnable() {
+            int phase, remaining = 40;
+            boolean rapid;
+            @Override public void run() {
+                try {
+                    if (tree == null && --remaining > 0) return;
+                    if (!rapid) {
+                        check(tree != null && advertised(tree), "initial authorized join");
+                        rapid = true;
+                        var setting = org.leavesmc.leaves.config.GlobalConfigManager.getVerifiedConfig("modify.fakeplayer.enable");
+                        tree = null;
+                        setting.set("false");
+                        setting.set("true");
+                        try {
+                            setting.set("bad-value");
+                            check(false, "invalid setting accepted");
+                        } catch (IllegalArgumentException expected) {
+                            check(LeavesConfig.modify.fakeplayer.enable, "invalid setting kept enabled");
+                        }
+                        remaining = 45;
+                        return;
+                    }
+                    if (phase == 0 && remaining > 40) { remaining--; return; }
+                    if (phase == 1 && remaining > 30) { remaining--; return; }
+                    if (phase == 1) {
+                        check(Bukkit.getBotManager().getBot("Probe") == null, "set(false) removed existing bot");
+                        check(Bukkit.getWorlds().getFirst().getBlockAt(512,71,514).getType() == org.bukkit.Material.SLIME_BLOCK, "disabled bot action stopped");
+                    }
+                    check(tree != null && advertised(tree) == (phase % 2 == 0), "online tree phase=" + phase + " received=" + (tree != null));
+                    if (phase < 4) {
+                        tree = null;
+                        remaining = 40;
+                        if (phase == 0) {
+                            Bukkit.getWorlds().getFirst().getBlockAt(512,71,514).setType(org.bukkit.Material.SLIME_BLOCK);
+                            Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "bot action Probe start break 5 1 1");
+                            var live = Bukkit.getBotManager().getBot("Probe");
+                            check(live != null && live.getActionSize() == 1, "quick toggle retained active bot");
+                        }
+                        boolean enable = ++phase % 2 == 0;
+                        if (phase > 2) {
+                            var file = new java.io.File("leaves.yml");
+                            var config = org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(file);
+                            config.set("settings.modify.fakeplayer.enable", enable);
+                            config.save(file);
+                            LeavesConfig.reload();
+                        } else {
+                            org.leavesmc.leaves.config.GlobalConfigManager.getVerifiedConfig("modify.fakeplayer.enable").set(String.valueOf(enable));
+                        }
+                        check(LeavesConfig.modify.fakeplayer.enable == enable, "reload phase=" + phase);
+                        return;
+                    }
+                    suggest(player, "/bot ", "create", "remove", "action", "list");
+                } catch (Throwable e) {
+                    e.printStackTrace();
+                    failed = true;
+                }
+                cancel();
+                server.getPlayerList().remove(player);
+                pipe.finishAndReleaseAll();
+                getLogger().info("PROBE_FINISH " + (failed ? "FAIL" : "PASS"));
+            }
+        }.runTaskTimer(this, 1L, 1L);
+    }
     @Override public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        Bukkit.getWorlds().getFirst().getBlockAt(512,69,512).setType(org.bukkit.Material.STONE);
         Bukkit.dispatchCommand(sender, "bot create Probe Probe world 512.5 70 512.5");
         Bukkit.getScheduler().runTaskLater(this, () -> {
             var config = LeavesConfig.modify.fakeplayer;
