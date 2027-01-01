@@ -18,6 +18,13 @@ public class ServerBotPacketListenerImpl extends ServerGamePacketListenerImpl {
     }
 
     @Override
+    public void restartClientLoadTimerAfterRespawn() {
+        super.restartClientLoadTimerAfterRespawn();
+        // A bot has no remote client to acknowledge the world load, even on dimension changes.
+        this.setClientLoaded(true);
+    }
+
+    @Override
     public void send(@NotNull Packet<?> packet, @Nullable ChannelFutureListener listener) {
     }
 
