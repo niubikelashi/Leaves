@@ -127,6 +127,20 @@ public final class StabilityProbe extends JavaPlugin implements org.bukkit.event
             if (cancelChange) event.setCancelled(true);
         }
     }
+    private String snowMode;
+    private int wearEvents, breakEvents;
+    @EventHandler public void wear(org.bukkit.event.player.PlayerItemDamageEvent event) {
+        if (snowMode == null || event.getPlayer() != player.getBukkitEntity()) return;
+        wearEvents++;
+        if (snowMode.equals("wearCancel")) event.setCancelled(true);
+        if (snowMode.equals("wearSwap")) {
+            replacement = new ItemStack(Items.DIAMOND_SHOVEL);
+            player.setItemInHand(InteractionHand.MAIN_HAND, replacement);
+        }
+    }
+    @EventHandler public void broken(org.bukkit.event.player.PlayerItemBreakEvent event) {
+        if (snowMode != null && event.getPlayer() == player.getBukkitEntity()) breakEvents++;
+    }
     private ItemStack physicsSwap;
     @EventHandler public void physics(org.bukkit.event.block.BlockPhysicsEvent event) {
         if (physicsSwap != null && event.getSourceBlock().getType() == org.bukkit.Material.SNOW) {
@@ -140,7 +154,7 @@ public final class StabilityProbe extends JavaPlugin implements org.bukkit.event
         boolean saved = config.shaveSnowLayers;
         var layers = net.minecraft.world.level.block.SnowLayerBlock.LAYERS;
         try {
-            for (String mode : List.of("off", "bottom", "pick", "change", "place", "swapCancel", "swap", "physics", "plain", "silk", "last")) {
+            for (String mode : List.of("off", "bottom", "pick", "change", "place", "swapCancel", "swap", "physics", "physicsSilk", "wearCancel", "wearSwap", "break", "plain", "silk", "last")) {
                 config.shaveSnowLayers = !mode.equals("off");
                 cancelChange = mode.equals("change");
                 cancel = mode.equals("place") || mode.equals("swapCancel");
@@ -148,16 +162,25 @@ public final class StabilityProbe extends JavaPlugin implements org.bukkit.event
                 int count = mode.equals("last") ? 1 : 8;
                 level.setBlockAndUpdate(pos, Blocks.SNOW.defaultBlockState().setValue(layers, count));
                 var tool = new ItemStack(mode.equals("pick") ? Items.IRON_PICKAXE : Items.IRON_SHOVEL);
-                if (mode.equals("silk")) tool.enchant(level.registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.ENCHANTMENT)
+                boolean silk = mode.equals("silk") || mode.equals("physicsSilk");
+                boolean breaking = mode.equals("break");
+                if (breaking) tool.setDamageValue(tool.getMaxDamage() - 1);
+                if (silk) tool.enchant(level.registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.ENCHANTMENT)
                     .getOrThrow(net.minecraft.world.item.enchantment.Enchantments.SILK_TOUCH), 1);
                 player.setItemInHand(InteractionHand.MAIN_HAND, tool);
                 int p = places, c = changes;
                 var face = mode.equals("bottom") ? Direction.DOWN : Direction.UP;
                 var hit = new BlockHitResult(Vec3.atCenterOf(pos), face, pos, false);
-                boolean physics = mode.equals("physics");
+                boolean physics = mode.startsWith("physics");
                 physicsSwap = physics ? new ItemStack(Items.DIAMOND_SHOVEL) : null;
-                player.gameMode.useItemOn(player, level, tool, InteractionHand.MAIN_HAND, hit);
-                physicsSwap = null;
+                wearEvents = breakEvents = 0;
+                snowMode = mode;
+                try {
+                    player.gameMode.useItemOn(player, level, tool, InteractionHand.MAIN_HAND, hit);
+                } finally {
+                    physicsSwap = null;
+                    snowMode = null;
+                }
                 var state = level.getBlockState(pos);
                 int left = state.isAir() ? 0 : state.is(Blocks.SNOW) ? state.getValue(layers) : -1;
                 var loot = new ArrayList<Item>();
@@ -167,15 +190,18 @@ public final class StabilityProbe extends JavaPlugin implements org.bukkit.event
                     for (int i = 0; i < stack.getCount(); i++) loot.add(stack.getItem());
                     entity.discard();
                 }
-                boolean used = physics || List.of("plain", "silk", "last").contains(mode);
+                boolean swapped = physics || mode.equals("wearSwap");
+                boolean used = swapped || breaking || List.of("wearCancel", "plain", "silk", "last").contains(mode);
                 int damage = player.getMainHandItem().getDamageValue();
-                check(left == count - (used ? 1 : 0) && damage == (used && !physics ? 1 : 0)
-                    && loot.equals(used ? List.of(mode.equals("silk") ? Items.SNOW : Items.SNOWBALL) : List.of())
-                    && (!physics || replacement != null)
-                    && (replacement == null || (player.getMainHandItem() == replacement && tool.getDamageValue() == (physics ? 1 : 0)))
+                check(left == count - (used ? 1 : 0)
+                    && (breaking ? tool.isEmpty() && player.getMainHandItem().isEmpty() : damage == (used && !swapped && !mode.equals("wearCancel") ? 1 : 0))
+                    && wearEvents == (used ? 1 : 0) && breakEvents == (breaking ? 1 : 0)
+                    && loot.equals(used ? List.of(silk ? Items.SNOW : Items.SNOWBALL) : List.of())
+                    && (!swapped || replacement != null)
+                    && (replacement == null || (player.getMainHandItem() == replacement && tool.getDamageValue() == (swapped ? 1 : 0)))
                     && changes - c == (used || cancelChange || cancel || replacement != null ? 1 : 0)
                     && places - p == (used || cancel || replacement != null ? 1 : 0),
-                    "snow=" + mode + " left=" + left + " loot=" + loot + " damage=" + damage + " original=" + tool.getDamageValue() + " events=" + (changes-c) + "/" + (places-p));
+                    "snow=" + mode + " left=" + left + " loot=" + loot + " damage=" + damage + " original=" + tool.getDamageValue() + " wear/break=" + wearEvents + "/" + breakEvents + " events=" + (changes-c) + "/" + (places-p));
             }
         } finally {
             cancel = cancelChange = false;
