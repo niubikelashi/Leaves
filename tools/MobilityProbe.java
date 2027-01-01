@@ -17,7 +17,10 @@ import net.minecraft.world.entity.raid.Raid;
 import net.minecraft.world.item.*;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.*;
-import net.minecraft.world.level.block.entity.vault.VaultServerData;
+import net.minecraft.world.level.block.entity.vault.*;
+import net.minecraft.world.entity.monster.illager.Pillager;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.entity.ai.village.poi.PoiTypes;
 import net.minecraft.world.phys.*;
 import org.bukkit.Bukkit;
 import org.bukkit.command.*;
@@ -107,6 +110,49 @@ public class MobilityProbe extends JavaPlugin implements Listener {
         }
         check((old ? "ZOMBIE" : "HUSK").equals(spawned), "y=" + y + " difficulty=" + level.getDifficulty() + " mobs=" + level.isSpawningMonsters() + " reinforcement old=" + old + " spawned=" + spawned);
     }
+    private int triggers, grants;
+    @EventHandler public void raid(org.bukkit.event.raid.RaidTriggerEvent event) {
+        triggers++;
+        event.setCancelled(true);
+    }
+    @EventHandler public void potion(org.bukkit.event.entity.EntityPotionEffectEvent event) {
+        if (event.getCause() == org.bukkit.event.entity.EntityPotionEffectEvent.Cause.PATROL_CAPTAIN) {
+            grants++;
+            if (veto) event.setCancelled(true);
+        }
+    }
+    private void captain(boolean old, boolean cancel) {
+        LeavesConfig.modify.oldMC.oldRaidBehavior = old;
+        veto = cancel;
+        grants = 0;
+        var p = player(GameType.SURVIVAL);
+        p.addEffect(new MobEffectInstance(MobEffects.BAD_OMEN,500,1));
+        var captain = new Pillager(EntityTypes.PILLAGER,level);
+        captain.snapTo(6,100,4);
+        captain.setPatrolLeader(true);
+        captain.setItemSlot(EquipmentSlot.HEAD,Raid.getOminousBannerInstance(level.registryAccess().lookupOrThrow(Registries.BANNER_PATTERN)));
+        captain.die(level.damageSources().playerAttack(p));
+        var omen = p.getEffect(MobEffects.BAD_OMEN);
+        check(grants==(old?1:0) && omen!=null && omen.getAmplifier()==(old && !cancel ? 2:1),"captain old="+old+" cancel="+cancel+" grants="+grants+" omen="+omen);
+        veto = false;
+    }
+    private void village() {
+        var poi = level.getPoiManager();
+        var pos = box.north(3);
+        poi.add(pos,PoiTypes.HOME);
+        poi.take(type -> type.equals(PoiTypes.HOME), (type,at) -> at.equals(pos),pos,1).orElseThrow();
+        check(level.isVillage(pos),"occupied village POI");
+        for (boolean old : new boolean[]{false,true}) {
+            LeavesConfig.modify.oldMC.oldRaidBehavior = old;
+            triggers = 0;
+            var p = player(GameType.SURVIVAL);
+            p.addEffect(new MobEffectInstance(MobEffects.BAD_OMEN,500,1));
+            MobEffects.BAD_OMEN.value().applyEffectTick(level,p,1);
+            check(triggers==(old?1:0) && level.getRaidAt(pos)==null && p.hasEffect(MobEffects.RAID_OMEN)!=old,
+                "raid trigger old="+old+" cancelled="+triggers);
+        }
+        poi.remove(pos);
+    }
     private void test() throws Exception {
         level = ((CraftWorld)Bukkit.getWorlds().getFirst()).getHandle();
         level.getChunk(0,0);
@@ -143,8 +189,16 @@ public class MobilityProbe extends JavaPlugin implements Listener {
         has.setAccessible(true);
         var vault = new VaultServerData();
         vault.addToRewardedPlayers(p);
+        var shared = new VaultSharedData();
+        var defaults = VaultConfig.DEFAULT;
+        var detector = new VaultConfig(defaults.lootTable(),4,4.5,defaults.keyItem(),defaults.overrideLootTableToDisplay(),
+            (world,selector,pos,distance,sight) -> java.util.List.of(p.getUUID()), defaults.entitySelector());
+        var update = VaultSharedData.class.getDeclaredMethod("updateConnectedPlayersWithinRange",ServerLevel.class,BlockPos.class,VaultServerData.class,VaultConfig.class,double.class);
+        update.setAccessible(true);
         for (boolean on : new boolean[]{false,true,false}) {
             LeavesConfig.modify.disableVaultBlacklist = on;
+            update.invoke(shared,level,box,vault,detector,4.0);
+            check(shared.getConnectedPlayers().contains(p.getUUID())==on,"vault activation bypass="+on);
             check((boolean)has.invoke(vault,p) != on && vault.getRewardedPlayers().contains(p.getUUID()) && vault.addToRewardedPlayers(UUID.randomUUID()) != on,"vault bypass=" + on);
             LeavesConfig.modify.oldMC.oldRaidBehavior = on;
             var raider = player(GameType.SURVIVAL);
@@ -165,6 +219,10 @@ public class MobilityProbe extends JavaPlugin implements Listener {
                 check(fly.noPhysics==(mode==GameType.SPECTATOR),"landed " + mode);
             }
         }
+        captain(false,false);
+        captain(true,true);
+        captain(true,false);
+        village();
         level.getServer().setDifficulty(level,Difficulty.HARD,null,true);
         level.getWorld().setTime(18000);
 
