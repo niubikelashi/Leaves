@@ -166,11 +166,13 @@ public class InteractionsProbe extends JavaPlugin implements Listener {
         p.experienceLevel = 55;
         check(out.mayPickup(p) == (valid && enabled), "anvil paid pickup enabled=" + enabled + " valid=" + valid);
         if (enabled && valid) {
-            menu.maximumRepairCost = 30;
-            menu.createResult();
-            check(out.getItem().isEmpty(), "custom anvil limit respected");
-            menu.maximumRepairCost = 40;
-            menu.createResult();
+            org.bukkit.inventory.view.AnvilView view = menu.getBukkitView();
+            for (int cap : new int[]{40, 30, 60}) {
+                view.setMaximumRepairCost(cap);
+                menu.createResult();
+                check(view.getMaximumRepairCost() == cap && out.mayPickup(p) == (46 < cap)
+                    && out.getItem().isEmpty() == (46 >= cap), "Bukkit anvil cap=" + cap + " result=" + out.getItem());
+            }
             if (out.mayPickup(p)) {
                 out.onTake(p, out.remove(1));
                 check(p.experienceLevel == 9 && menu.getSlot(0).getItem().isEmpty() && menu.getSlot(1).getItem().isEmpty(), "anvil charged 46 levels and consumed inputs");
@@ -179,7 +181,11 @@ public class InteractionsProbe extends JavaPlugin implements Listener {
     }
     @EventHandler public void cooldown(PlayerExpCooldownChangeEvent e) { if (veto.equals("cooldown")) e.setNewCooldown(6); }
     @EventHandler public void pickup(com.destroystokyo.paper.event.player.PlayerPickupExperienceEvent e) { if (veto.equals("xp")) e.setCancelled(true); }
-    @EventHandler public void change(PlayerExpChangeEvent e) { points++; e.setAmount(3); }
+    @EventHandler public void change(PlayerExpChangeEvent e) {
+        points++;
+        e.setAmount(3);
+        if (points == 1 && veto.equals("mid-batch")) e.getPlayer().setExpCooldown(6);
+    }
     private void xp(boolean fast, boolean cancel) {
         LeavesConfig.modify.fastAbsorbPredicate = p -> fast;
         points = 0;
@@ -228,14 +234,18 @@ public class InteractionsProbe extends JavaPlugin implements Listener {
                 && plain.isEmpty() && thrower.getDeltaMovement().length() == 0, "plain lava trident still thrown");
             anvil(true, false);
             xp(true, true);
-            veto = "cooldown";
-            var p = player();
-            var orb = new ExperienceOrb(level, 7, 100, 6, 2);
-            orb.count = 3;
-            level.addFreshEntity(orb);
-            orb.playerTouch(p);
-            check(p.takeXpDelay == 6 && p.totalExperience == 3 && orb.count == 2, "plugin cooldown limits fast pickup");
-            orb.discard();
+            for (String mode : new String[]{"cooldown", "mid-batch"}) {
+                veto = mode;
+                points = 0;
+                var p = player();
+                var orb = new ExperienceOrb(level, 7, 100, 6, 2);
+                orb.count = 3;
+                level.addFreshEntity(orb);
+                orb.playerTouch(p);
+                check(points == 1 && p.takeXpDelay == 6 && p.totalExperience == 3 && orb.count == 2 && !orb.isRemoved(),
+                    "plugin " + mode + " events/left/delay=" + points + "/" + orb.count + "/" + p.takeXpDelay);
+                if (!orb.isRemoved()) orb.discard();
+            }
         } catch (Throwable t) { failed = true; t.printStackTrace(); }
         getLogger().info("PROBE_FINISH " + (failed ? "FAIL" : "PASS"));
         return true;
