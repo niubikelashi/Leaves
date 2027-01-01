@@ -1,0 +1,77 @@
+From 16ef92f5babd651a37dcfc309560cfebf786ecfd Mon Sep 17 00:00:00 2001
+From: compat-bot <compat-bot@localhost>
+Date: Fri, 1 Jan 2027 17:49:52 +0800
+Subject: [PATCH 116/117] Use legacy omen levels and raid rings only in loaded
+ ticking chunks
+
+---
+ net/minecraft/world/entity/raid/Raid.java | 28 +++++++++++++++++++----
+ 1 file changed, 24 insertions(+), 4 deletions(-)
+
+diff --git a/net/minecraft/world/entity/raid/Raid.java b/net/minecraft/world/entity/raid/Raid.java
+index 9be8e40..679391e 100644
+--- a/net/minecraft/world/entity/raid/Raid.java
++++ b/net/minecraft/world/entity/raid/Raid.java
+@@ -262,7 +262,8 @@ public class Raid {
+     }
+ 
+     public boolean absorbRaidOmen(final ServerPlayer player) {
+-        MobEffectInstance effect = player.getEffect(MobEffects.RAID_OMEN);
++        MobEffectInstance effect = player.getEffect(org.leavesmc.leaves.LeavesConfig.modify.oldMC.oldRaidBehavior && player.hasEffect(MobEffects.BAD_OMEN)
++            ? MobEffects.BAD_OMEN : MobEffects.RAID_OMEN);
+         if (effect == null) {
+             return false;
+         }
+@@ -339,7 +340,9 @@ public class Raid {
+                         }
+ 
+                         if (shouldTryToFindSpawnPos) {
+-                            this.waveSpawnPos = this.getValidSpawnPos(level);
++                            this.waveSpawnPos = org.leavesmc.leaves.LeavesConfig.modify.oldMC.oldRaidBehavior
++                                ? Optional.ofNullable(this.legacySpawnPos(level, this.raidCooldownTicks < 100 ? 1 : 0, 3))
++                                : this.getValidSpawnPos(level);
+                         }
+ 
+                         if (this.raidCooldownTicks == 300 || this.raidCooldownTicks % 20 == 0) {
+@@ -394,7 +397,9 @@ public class Raid {
+                 int attempt = 0;
+ 
+                 while (this.shouldSpawnGroup()) {
+-                    BlockPos spawnPos = this.waveSpawnPos.orElseGet(() -> this.findRandomSpawnPos(level, 20));
++                    boolean legacy = org.leavesmc.leaves.LeavesConfig.modify.oldMC.oldRaidBehavior;
++                    BlockPos spawnPos = legacy ? this.legacySpawnPos(level, attempt, 20)
++                        : this.waveSpawnPos.orElseGet(() -> this.findRandomSpawnPos(level, 20));
+                     if (spawnPos != null) {
+                         this.started = true;
+                         this.spawnGroup(level, spawnPos);
+@@ -406,7 +411,7 @@ public class Raid {
+                         attempt++;
+                     }
+ 
+-                    if (attempt > 5) {
++                    if (attempt > (legacy ? 3 : 5)) {
+                         org.bukkit.craftbukkit.event.CraftEventFactory.callRaidStopEvent(level, this, org.bukkit.event.raid.RaidStopEvent.Reason.UNSPAWNABLE); // CraftBukkit
+                         this.stop();
+                         break;
+@@ -690,6 +695,21 @@ public class Raid {
+         return this.groupToLeaderMap.get(wave);
+     }
+ 
++    private @Nullable BlockPos legacySpawnPos(ServerLevel level, int proximity, int tries) {
++        int radius = 32 * (2 - proximity);
++        for (int i = 0; i < tries; i++) {
++            float angle = level.getRandom().nextFloat() * (float)(Math.PI * 2);
++            int x = this.center.getX() + Mth.floor(Mth.cos(angle) * radius) + level.getRandom().nextInt(5);
++            int z = this.center.getZ() + Mth.floor(Mth.sin(angle) * radius) + level.getRandom().nextInt(5);
++            if (!level.hasChunksAt(x - 10, z - 10, x + 10, z + 10)) continue;
++            BlockPos pos = new BlockPos(x, level.getHeight(Heightmap.Types.WORLD_SURFACE, x, z), z);
++            if (!level.isPositionEntityTicking(pos) || (proximity < 2 && level.isVillage(pos))) continue;
++            if (RAVAGER_SPAWN_PLACEMENT_TYPE.isSpawnPositionOk(level, pos, EntityTypes.RAVAGER)
++                || level.getBlockState(pos.below()).is(Blocks.SNOW) && level.getBlockState(pos).isAir()) return pos;
++        }
++        return null;
++    }
++
+     private @Nullable BlockPos findRandomSpawnPos(final ServerLevel level, final int maxTries) {
+         int secondsRemaining = this.raidCooldownTicks / 20;
+         float howFar = 0.22F * secondsRemaining - 0.24F;
