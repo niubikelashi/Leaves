@@ -56,9 +56,12 @@ public class BotConfigCommand implements LeavesSubcommand {
             if (event.isCancelled()) {
                 return;
             }
-            CommandArgumentResult result = config.getArgument().parse(0, realArgs);
-
             try {
+                CommandArgumentResult result = config.getArgument().parseStrict(0, realArgs);
+                if (config.getArgument().getArgumentTypes().getFirst().getType() == Boolean.class
+                    && !"true".equalsIgnoreCase(realArgs[0]) && !"false".equalsIgnoreCase(realArgs[0])) {
+                    throw new IllegalArgumentException("Expected true or false");
+                }
                 config.setFromCommand(result);
                 config.getChangeMessage().forEach(sender::sendMessage);
             } catch (IllegalArgumentException e) {
