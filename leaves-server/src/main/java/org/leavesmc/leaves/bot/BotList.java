@@ -221,7 +221,36 @@ public class BotList {
         return this.removeBot(bot, reason, remover, saved, this.dataStorage);
     }
 
+    private final Set<UUID> removing = new HashSet<>();
+
     public boolean removeBot(@NotNull ServerBot bot, @NotNull BotRemoveEvent.RemoveReason reason, @Nullable CommandSender remover, boolean saved, IPlayerDataStorage playerIO) {
+        return this.removeBot(bot, reason, remover, saved, playerIO, bot.resume);
+    }
+
+    public boolean removeBot(@NotNull ServerBot bot, boolean saved, boolean resume) {
+        return this.removeBot(bot, BotRemoveEvent.RemoveReason.PLUGIN, null, saved, this.dataStorage, resume);
+    }
+
+    private boolean removeBot(ServerBot bot, BotRemoveEvent.RemoveReason reason, @Nullable CommandSender remover, boolean saved, IPlayerDataStorage playerIO, boolean resume) {
+        UUID id = bot.getUUID();
+        if (this.botsByUUID.get(id) != bot || !this.removing.add(id)) {
+            return false;
+        }
+        boolean previous = bot.resume;
+        boolean removed = false;
+        try {
+            bot.resume = resume;
+            removed = this.performRemoval(bot, reason, remover, saved, playerIO);
+            return removed;
+        } finally {
+            if (!removed) {
+                bot.resume = previous;
+            }
+            this.removing.remove(id);
+        }
+    }
+
+    private boolean performRemoval(ServerBot bot, BotRemoveEvent.RemoveReason reason, @Nullable CommandSender remover, boolean saved, IPlayerDataStorage playerIO) {
         BotRemoveEvent event = new BotRemoveEvent(bot.getBukkitEntity(), reason, remover, PaperAdventure.asAdventure(Component.translatable("multiplayer.player.left", bot.getDisplayName())).style(Style.style(NamedTextColor.YELLOW)), saved);
         this.server.server.getPluginManager().callEvent(event);
 
@@ -276,7 +305,10 @@ public class BotList {
 
         bot.level().removePlayerImmediately(bot, Entity.RemovalReason.UNLOADED_WITH_PLAYER);
         this.bots.remove(bot);
-        this.botsByName.remove(bot.getScoreboardName().toLowerCase(Locale.ROOT));
+        String name = bot.getScoreboardName().toLowerCase(Locale.ROOT);
+        if (this.botsByName.get(name) == bot) {
+            this.botsByName.remove(name);
+        }
 
         UUID uuid = bot.getUUID();
         ServerBot bot1 = this.botsByUUID.get(uuid);
