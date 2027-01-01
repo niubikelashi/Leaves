@@ -16,7 +16,6 @@ import org.leavesmc.leaves.command.LeavesSubcommand;
 import org.leavesmc.leaves.command.LeavesSuggestionBuilder;
 import org.leavesmc.leaves.event.bot.BotActionStopEvent;
 
-import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -25,10 +24,14 @@ import static net.kyori.adventure.text.Component.text;
 
 public class BotActionCommand implements LeavesSubcommand {
 
+    private static void sendUsage(CommandSender sender) {
+        sender.sendMessage(text("Usage: /bot action <name> start <action> [args...] | list | stop <index|all>", NamedTextColor.RED));
+    }
+
     @Override
     public void execute(CommandSender sender, String subCommand, String[] args) {
         if (args.length < 2) {
-            sender.sendMessage(text("Use /bot action <name> <action> to make fakeplayer do action", NamedTextColor.RED));
+            sendUsage(sender);
             return;
         }
 
@@ -47,12 +50,13 @@ public class BotActionCommand implements LeavesSubcommand {
             }
             case "start" -> executeStart(bot, sender, args);
             case "stop" -> executeStop(bot, sender, args);
+            default -> sendUsage(sender);
         }
     }
 
     private void executeStart(ServerBot bot, CommandSender sender, String[] args) {
         if (args.length < 3) {
-            sender.sendMessage(text("Invalid action", NamedTextColor.RED));
+            sendUsage(sender);
             return;
         }
         ServerBotAction<?> action = Actions.getForName(args[2]);
@@ -68,11 +72,10 @@ public class BotActionCommand implements LeavesSubcommand {
             player = bot.getBukkitEntity();
         }
 
-        String[] realArgs = Arrays.copyOfRange(args, 3, args.length);
         ServerBotAction<?> newAction;
         try {
             newAction = action.create();
-            newAction.loadCommand(player.getHandle(), action.getArgument().parse(0, realArgs));
+            newAction.loadCommand(player.getHandle(), action.getArgument().parseStrict(3, args));
         } catch (IllegalArgumentException e) {
             sender.sendMessage(text("Action create error, please check your arguments, " + e.getMessage(), NamedTextColor.RED));
             return;
@@ -80,12 +83,14 @@ public class BotActionCommand implements LeavesSubcommand {
 
         if (bot.addBotAction(newAction, sender)) {
             sender.sendMessage("Action " + action.getName() + " has been issued to " + bot.getName().getString());
+        } else {
+            sender.sendMessage(text("Action disabled, unavailable or cancelled", NamedTextColor.RED));
         }
     }
 
     private void executeStop(ServerBot bot, CommandSender sender, String[] args) {
-        if (args.length < 3) {
-            sender.sendMessage(text("Invalid index", NamedTextColor.RED));
+        if (args.length != 3) {
+            sendUsage(sender);
             return;
         }
 
@@ -104,7 +109,11 @@ public class BotActionCommand implements LeavesSubcommand {
                 }
             }
             bot.getBotActions().removeAll(forRemoval);
-            sender.sendMessage(bot.getScoreboardName() + "'s action list cleared.");
+            if (bot.getBotActions().isEmpty()) {
+                sender.sendMessage(bot.getScoreboardName() + "'s action list cleared.");
+            } else {
+                sender.sendMessage(text("Not all actions stopped: " + bot.getBotActions().size() + " remaining", NamedTextColor.RED));
+            }
             return;
         }
         try {
@@ -123,7 +132,8 @@ public class BotActionCommand implements LeavesSubcommand {
                 action.stop(bot, BotActionStopEvent.Reason.COMMAND);
                 bot.getBotActions().remove(i);
                 sender.sendMessage(bot.getScoreboardName() + "'s " + action.getName() + " stopped.");
-
+            } else {
+                sender.sendMessage(text("Action stop cancelled", NamedTextColor.RED));
             }
         } catch (NumberFormatException e) {
             sender.sendMessage(text("Invalid index", NamedTextColor.RED));
