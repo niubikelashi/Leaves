@@ -1,0 +1,86 @@
+"""Real isolated server fixtures. Run only after accepting the Minecraft EULA."""
+import argparse
+import hashlib
+import os
+from pathlib import Path
+import shutil
+import socket
+import subprocess
+import tempfile
+import threading
+import zipfile
+
+from smoke_leaves import SERVER
+
+BASE = Path(os.environ.get('LEAVES_TEST_ROOT', r'E:\mc\sdai'))
+JAVA = Path(os.environ.get('LEAVES_TEST_JDK', r'E:\mc\tools\jdk25\jdk-25.0.5.1+2')) / 'bin'
+CACHE = SERVER / '.gradle/caches/paperweight/taskCache/downloadServerJar.jar'
+
+
+def install_probe(work: Path, name: str) -> None:
+    classes = work / 'classes'
+    classes.mkdir()
+    jars = [*work.glob('versions/**/*.jar'), *work.glob('libraries/**/*.jar')]
+    assert jars, 'Paperclip dependencies missing'
+    args = work / 'javac.args'
+    args.write_text('-proc:none\n-cp\n"' + os.pathsep.join(p.relative_to(work).as_posix() for p in jars) + '"\n', encoding='utf-8')
+    subprocess.run([JAVA / 'javac', '@javac.args', '-d', classes, Path(__file__).with_name(name + '.java')], cwd=work, check=True)
+    plugins = work / 'plugins'
+    plugins.mkdir(exist_ok=True)
+    with zipfile.ZipFile(plugins / (name + '.jar'), 'w') as plugin:
+        plugin.writestr('plugin.yml', f'name: {name}\nmain: {name}\nversion: 1.0\napi-version: \'1.21\'\ncommands:\n  probe: {{}}\n')
+        plugin.writestr('META-INF/MANIFEST.MF', 'Manifest-Version: 1.0\r\npaperweight-mappings-namespace: mojang\r\n\r\n')
+        for path in classes.rglob('*.class'):
+            plugin.write(path, path.relative_to(classes).as_posix())
+
+
+def run_case(jar: Path, case: str) -> None:
+    if case != 'wire':
+        raise ValueError(case)
+    work = Path(tempfile.mkdtemp(prefix='leaves-' + case + '-', dir=BASE)).resolve()
+    print(work, hashlib.sha256(jar.read_bytes()).hexdigest(), flush=True)
+    shutil.copyfile(jar, work / 'server.jar')
+    (work / 'cache').mkdir()
+    shutil.copyfile(CACHE, work / 'cache/mojang_26.4.1.jar')
+    (work / 'server.properties').write_text('server-ip=127.0.0.1\nview-distance=3\nsimulation-distance=3\nlevel-type=minecraft:flat\n')
+    (work / 'eula.txt').write_text('eula=true\n')
+    java = [JAVA / 'java', '-Xms512M', '-Xmx2G', '-Dterminal.jline=false', '-Dterminal.ansi=false',
+            '-Dhttps.proxyHost=127.0.0.1', '-Dhttps.proxyPort=1', '-Dstdout.encoding=UTF-8']
+    subprocess.run([*java, '-Dpaperclip.patchonly=true', '-jar', 'server.jar'], cwd=work, check=True, timeout=120)
+    install_probe(work, 'WireProbe')
+    with socket.socket() as probe:
+        probe.bind(('127.0.0.1', 0))
+        port = probe.getsockname()[1]
+    log = work / 'probe.log'
+    command = [*java, '-jar', 'server.jar', '--nogui', '--host', '127.0.0.1', '--port', str(port)]
+    with subprocess.Popen(command, cwd=work, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as proc:
+        timer = threading.Timer(240, proc.kill)
+        timer.start()
+        try:
+            with log.open('wb') as out:
+                for line in proc.stdout:
+                    out.write(line)
+                    if b'PROBE_' in line or b'ERROR' in line:
+                        print(line.decode('utf-8', errors='replace').strip(), flush=True)
+                    if b'Done (' in line:
+                        proc.stdin.write(b'probe\n')
+                        proc.stdin.flush()
+                    if b'PROBE_FINISH' in line or b'Unknown or incomplete command' in line:
+                        proc.stdin.write(b'stop\n')
+                        proc.stdin.flush()
+            assert proc.wait() == 0, log
+        finally:
+            timer.cancel()
+            if proc.poll() is None:
+                proc.kill()
+    text = log.read_text(encoding='utf-8', errors='replace')
+    assert f'127.0.0.1:{port}' in text and 'Done (' in text and 'Stopping server' in text, log
+    assert 'PROBE_FINISH PASS' in text and 'PROBE_FAIL' not in text, log
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('case', choices=['wire', 'all'])
+    parser.add_argument('--jar', type=Path, default=SERVER / 'build/libs/leaves-leavesclip-26.4.1-R0.1-SNAPSHOT.jar')
+    args = parser.parse_args()
+    run_case(args.jar, 'wire' if args.case == 'all' else args.case)
