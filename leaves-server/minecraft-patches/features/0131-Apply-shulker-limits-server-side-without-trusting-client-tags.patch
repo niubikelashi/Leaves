@@ -1,0 +1,33 @@
+From f342f1bdbd8b5d5eb235db578c48f0bed3d60555 Mon Sep 17 00:00:00 2001
+From: compat-bot <compat-bot@localhost>
+Date: Fri, 1 Jan 2027 18:39:15 +0800
+Subject: [PATCH] Apply shulker limits server side without trusting client tags
+
+---
+ net/minecraft/world/item/ItemStack.java | 13 +++++++++++++
+ 1 file changed, 13 insertions(+)
+
+diff --git a/net/minecraft/world/item/ItemStack.java b/net/minecraft/world/item/ItemStack.java
+index 45ac1e8..175a436 100644
+--- a/net/minecraft/world/item/ItemStack.java
++++ b/net/minecraft/world/item/ItemStack.java
+@@ -580,6 +580,19 @@ public final class ItemStack implements DataComponentHolder, ItemInstance {
+         return result;
+     }
+ 
++    @Override
++    public int getMaxStackSize() {
++        int base = ItemInstance.super.getMaxStackSize();
++        if (base != 1 || this.isEmpty() || !(this.getItem() instanceof BlockItem block)
++            || !(block.getBlock() instanceof net.minecraft.world.level.block.ShulkerBoxBlock)
++            || this.has(DataComponents.MAX_DAMAGE) || this.has(DataComponents.CONTAINER_LOOT)) return base;
++        var rules = org.leavesmc.leaves.LeavesConfig.modify.shulkerBox;
++        if (rules.stackableShulkerBoxes <= 1) return base;
++        var contents = this.getOrDefault(DataComponents.CONTAINER, net.minecraft.world.item.component.ItemContainerContents.EMPTY);
++        if (!rules.sameNbtStackable && contents.nonEmptyItems().iterator().hasNext()) return base;
++        return Math.min(rules.stackableShulkerBoxes, Item.ABSOLUTE_MAX_STACK_SIZE);
++    }
++
+     public boolean isStackable() {
+         return this.getMaxStackSize() > 1 && (!this.isDamageableItem() || !this.isDamaged());
+     }
