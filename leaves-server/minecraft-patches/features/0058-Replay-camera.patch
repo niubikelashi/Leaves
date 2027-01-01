@@ -1,0 +1,111 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: compat-bot <compat-bot@localhost>
+Date: Fri, 1 Jan 2027 14:22:20 +0800
+Subject: [PATCH] Isolate replay photographers and drain recordings before
+ shutdown
+
+---
+ .../commands/arguments/selector/EntitySelector.java        | 7 ++++---
+ net/minecraft/server/MinecraftServer.java                  | 4 +++-
+ net/minecraft/server/level/ServerLevel.java                | 4 +++-
+ net/minecraft/server/players/PlayerList.java               | 4 ++--
+ 4 files changed, 12 insertions(+), 7 deletions(-)
+
+diff --git a/net/minecraft/commands/arguments/selector/EntitySelector.java b/net/minecraft/commands/arguments/selector/EntitySelector.java
+index ed15d9b..e9ffd72 100644
+--- a/net/minecraft/commands/arguments/selector/EntitySelector.java
++++ b/net/minecraft/commands/arguments/selector/EntitySelector.java
+@@ -144,7 +144,7 @@ public class EntitySelector {
+         if (this.entityUUID != null) {
+             for (ServerLevel level : server.getAllLevels()) {
+                 Entity entity = level.getEntity(this.entityUUID);
+-                if (entity != null) {
++                if (entity != null && !(entity instanceof org.leavesmc.leaves.replay.ServerPhotographer)) {
+                     if (entity.getType().isEnabled(sender.enabledFeatures())) {
+                         return Stream.of(entity);
+                     }
+@@ -208,7 +208,7 @@ public class EntitySelector {
+         if (this.entityUUID != null) {
+             for (ServerLevel level : server.getAllLevels()) {
+                 Entity entity = level.getEntity(this.entityUUID);
+-                if (entity != null) {
++                if (entity != null && !(entity instanceof org.leavesmc.leaves.replay.ServerPhotographer)) {
+                     if (entity.getType().isEnabled(sender.enabledFeatures())) {
+                         return List.of(entity);
+                     }
+@@ -334,7 +334,8 @@ public class EntitySelector {
+             completePredicates = predicates;
+         }
+ 
+-        return Util.allOf(completePredicates);
++        Predicate<Entity> allowed = e -> !(e instanceof org.leavesmc.leaves.replay.ServerPhotographer);
++        return allowed.and(Util.allOf(completePredicates));
+     }
+ 
+     private <T extends Entity> List<T> sortAndLimit(final Vec3 pos, final List<T> result) {
+diff --git a/net/minecraft/server/MinecraftServer.java b/net/minecraft/server/MinecraftServer.java
+index 29a1221..2b14ffb 100644
+--- a/net/minecraft/server/MinecraftServer.java
++++ b/net/minecraft/server/MinecraftServer.java
+@@ -1016,6 +1016,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+ 
+         LOGGER.info("Stopping server");
+         Commands.COMMAND_SENDING_POOL.shutdownNow(); // Paper - Perf: Async command map building; Shutdown and don't bother finishing
++        org.leavesmc.leaves.entity.photographer.CraftPhotographerManager.INSTANCE.shutdown();
+         if (this.botList != null) this.botList.removeAll(); // Leaves - save or remove bot
+         // CraftBukkit start
+         if (this.server != null) {
+@@ -1578,7 +1579,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+         int emptyTickThreshold = this.pauseWhenEmptySeconds() * 20;
+         this.removeDisabledPluginsBlockingSleep(); // Paper - API to allow/disallow tick sleeping
+         if (emptyTickThreshold > 0) {
+-            if (this.playerList.getPlayerCount() == 0 && this.botList.bots.isEmpty() && !this.tickRateManager.isSprinting() && this.pluginsBlockingSleep.isEmpty()) { // Paper - API to allow/disallow tick sleeping // Leaves - fakeplayer
++            if (this.playerList.getPlayerCount() == 0 && this.botList.bots.isEmpty() && !org.leavesmc.leaves.entity.photographer.CraftPhotographerManager.INSTANCE.active() && !this.tickRateManager.isSprinting() && this.pluginsBlockingSleep.isEmpty()) { // Paper - API to allow/disallow tick sleeping // Leaves - fakeplayer
+                 this.emptyTicks++;
+             } else {
+                 this.emptyTicks = 0;
+@@ -1870,6 +1871,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+ 
+     protected void tickConnection() {
+         this.getConnection().tick();
++        org.leavesmc.leaves.entity.photographer.CraftPhotographerManager.INSTANCE.tick();
+         this.botList.networkTick(); // Leaves - fakeplayer
+     }
+ 
+diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/level/ServerLevel.java
+index 6466166..441716a 100644
+--- a/net/minecraft/server/level/ServerLevel.java
++++ b/net/minecraft/server/level/ServerLevel.java
+@@ -2637,7 +2637,9 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+ 
+     // Leaves start - skip bot
+     public List<ServerPlayer> realPlayers() {
+-        if (!this.getServer().getBotList().bots.isEmpty()) return this.players.stream().filter(player -> !(player instanceof org.leavesmc.leaves.bot.ServerBot)).toList();
++        if (!this.getServer().getBotList().bots.isEmpty() || org.leavesmc.leaves.entity.photographer.CraftPhotographerManager.INSTANCE.active()) {
++            return this.players.stream().filter(player -> !(player instanceof org.leavesmc.leaves.bot.ServerBot) && !(player instanceof org.leavesmc.leaves.replay.ServerPhotographer)).toList();
++        }
+         return this.players;
+     }
+     // Leaves end - skip bot
+diff --git a/net/minecraft/server/players/PlayerList.java b/net/minecraft/server/players/PlayerList.java
+index 51789af..274b487 100644
+--- a/net/minecraft/server/players/PlayerList.java
++++ b/net/minecraft/server/players/PlayerList.java
+@@ -432,7 +432,7 @@ public abstract class PlayerList {
+     }
+ 
+     protected void save(final ServerPlayer player) {
+-        if (!player.getBukkitEntity().isPersistent()) return; // CraftBukkit
++        if (player instanceof org.leavesmc.leaves.replay.ServerPhotographer || !player.getBukkitEntity().isPersistent()) return; // CraftBukkit
+         player.lastSave = MinecraftServer.currentTick; // Paper - Incremental chunk and player saving
+         this.playerIo.save(player);
+         ServerStatsCounter stats = player.getStats(); // CraftBukkit
+@@ -1216,7 +1216,7 @@ public abstract class PlayerList {
+ 
+     // CraftBukkit start
+     public ServerStatsCounter getPlayerStats(final ServerPlayer player) {
+-        if (player instanceof org.leavesmc.leaves.bot.ServerBot) return new org.leavesmc.leaves.bot.BotStatsCounter(this.server);
++        if (player instanceof org.leavesmc.leaves.bot.ServerBot || player instanceof org.leavesmc.leaves.replay.ServerPhotographer) return new org.leavesmc.leaves.bot.BotStatsCounter(this.server);
+         GameProfile gameProfile = player.getGameProfile();
+         ServerStatsCounter playerStatsCounter = player.getStats();
+         if (playerStatsCounter == null) {
