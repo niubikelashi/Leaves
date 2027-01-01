@@ -1,0 +1,32 @@
+From 2ed86d1ce30f9867d0a83f93c85a0eaf69449b24 Mon Sep 17 00:00:00 2001
+From: compat-bot <compat-bot@localhost>
+Date: Fri, 1 Jan 2027 17:48:55 +0800
+Subject: [PATCH 107/117] Avoid pushing flying builders in
+ PistonMovingBlockEntity
+
+---
+ .../world/level/block/piston/PistonMovingBlockEntity.java     | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/net/minecraft/world/level/block/piston/PistonMovingBlockEntity.java b/net/minecraft/world/level/block/piston/PistonMovingBlockEntity.java
+index bbcb914..8d00334 100644
+--- a/net/minecraft/world/level/block/piston/PistonMovingBlockEntity.java
++++ b/net/minecraft/world/level/block/piston/PistonMovingBlockEntity.java
+@@ -127,7 +127,8 @@ public class PistonMovingBlockEntity extends BlockEntity {
+                 boolean causeBounce = self.movedState.is(Blocks.SLIME_BLOCK);
+ 
+                 for (Entity entity : entities) {
+-                    if (entity.getPistonPushReaction() != PushReaction.IGNORE_ENTITY) {
++                    if (entity.getPistonPushReaction() != PushReaction.IGNORE_ENTITY
++                        && !(entity instanceof net.minecraft.world.entity.player.Player player && player.isCreativeFlyOrSpectator())) {
+                         if (causeBounce && entity.canSimulateMovement()) {
+                             Vec3 deltaMovement = entity.getDeltaMovement();
+                             double dx = deltaMovement.x;
+@@ -178,6 +179,7 @@ public class PistonMovingBlockEntity extends BlockEntity {
+     }
+ 
+     private static void moveEntityByPiston(final Direction pistonDirection, final Entity entity, final double delta, final Direction movement) {
++        if (entity instanceof net.minecraft.world.entity.player.Player player && player.isCreativeFlyOrSpectator()) return;
+         NOCLIP.set(pistonDirection);
+         Vec3 previousPos = entity.position();
+         entity.move(MoverType.PISTON, new Vec3(delta * movement.getStepX(), delta * movement.getStepY(), delta * movement.getStepZ()));
