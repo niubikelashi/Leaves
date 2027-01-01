@@ -1,0 +1,27 @@
+From ea434cd2520522e90226c9a27283207eedf2b609 Mon Sep 17 00:00:00 2001
+From: compat-bot <compat-bot@localhost>
+Date: Fri, 1 Jan 2027 17:48:54 +0800
+Subject: [PATCH 103/117] Release creative flight targets instead of attracting
+ XP
+
+---
+ net/minecraft/world/entity/ExperienceOrb.java | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/net/minecraft/world/entity/ExperienceOrb.java b/net/minecraft/world/entity/ExperienceOrb.java
+index e361479..ca9bb79 100644
+--- a/net/minecraft/world/entity/ExperienceOrb.java
++++ b/net/minecraft/world/entity/ExperienceOrb.java
+@@ -211,10 +211,10 @@ public class ExperienceOrb extends Entity {
+         Player prevTarget = this.followingPlayer; // CraftBukkit - store old target
+         if (this.followingPlayer == null
+             || this.followingPlayer.isRemoved()
+-            || this.followingPlayer.isSpectator()
++            || this.followingPlayer.isCreativeFlyOrSpectator()
+             || this.followingPlayer.distanceToSqr(this) > 64.0) {
+             Player nearestPlayer = this.level().getNearestPlayer(this, 8.0);
+-            if (nearestPlayer != null && !nearestPlayer.isSpectator() && !nearestPlayer.isDeadOrDying()) {
++            if (nearestPlayer != null && !nearestPlayer.isCreativeFlyOrSpectator() && !nearestPlayer.isDeadOrDying()) {
+                 this.followingPlayer = nearestPlayer;
+             } else {
+                 this.followingPlayer = null;
