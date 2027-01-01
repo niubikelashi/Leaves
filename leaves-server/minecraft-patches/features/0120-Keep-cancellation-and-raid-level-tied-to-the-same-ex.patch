@@ -1,0 +1,44 @@
+From 552ab6e106efe9d63c39b314ee50947585b09044 Mon Sep 17 00:00:00 2001
+From: compat-bot <compat-bot@localhost>
+Date: Fri, 1 Jan 2027 18:11:06 +0800
+Subject: [PATCH 120/122] Keep cancellation and raid level tied to the same
+ explicit omen
+
+---
+ net/minecraft/world/entity/raid/Raids.java | 9 ++++++---
+ 1 file changed, 6 insertions(+), 3 deletions(-)
+
+diff --git a/net/minecraft/world/entity/raid/Raids.java b/net/minecraft/world/entity/raid/Raids.java
+index 70801b6..17b45a7 100644
+--- a/net/minecraft/world/entity/raid/Raids.java
++++ b/net/minecraft/world/entity/raid/Raids.java
+@@ -101,6 +101,10 @@ public class Raids extends SavedData {
+     }
+ 
+     public @Nullable Raid createOrExtendRaid(final ServerPlayer player, final BlockPos raidPosition) {
++        return this.createOrExtendRaid(player, raidPosition, net.minecraft.world.effect.MobEffects.RAID_OMEN);
++    }
++
++    public @Nullable Raid createOrExtendRaid(final ServerPlayer player, final BlockPos raidPosition, final net.minecraft.core.Holder<net.minecraft.world.effect.MobEffect> omen) {
+         if (player.isSpectator()) {
+             return null;
+         }
+@@ -141,8 +145,7 @@ public class Raids extends SavedData {
+         if (!raid.isStarted() || (raid.isInProgress() && raid.getRaidOmenLevel() < raid.getMaxRaidOmenLevel())) { // CraftBukkit - fixed a bug with raid: players could add up Bad Omen level even when the raid had finished
+             // CraftBukkit start
+             if (!org.bukkit.craftbukkit.event.CraftEventFactory.callRaidTriggerEvent(level, raid, player)) {
+-                player.removeEffect(org.leavesmc.leaves.LeavesConfig.modify.oldMC.oldRaidBehavior && player.hasEffect(net.minecraft.world.effect.MobEffects.BAD_OMEN)
+-                    ? net.minecraft.world.effect.MobEffects.BAD_OMEN : net.minecraft.world.effect.MobEffects.RAID_OMEN);
++                player.removeEffect(omen);
+                 return null;
+             }
+ 
+@@ -151,7 +154,7 @@ public class Raids extends SavedData {
+                 raid.idOrNegativeOne = this.nextId; // Paper - expose id of raids while method is kept around as deprecated for removal
+             }
+             // CraftBukkit end
+-            raid.absorbRaidOmen(player);
++            raid.absorbRaidOmen(player, omen);
+         }
+ 
+         this.setDirty();
