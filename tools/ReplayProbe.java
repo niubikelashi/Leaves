@@ -103,22 +103,82 @@ public class ReplayProbe extends JavaPlugin {
                     manager.removePhotographer(third.getUniqueId());
                     check(manager.getPhotographers().isEmpty(), "async remove");
                     manager.createPhotographer("Camera03", loc);
-                    getLogger().info("PROBE_FINISH PASS");
+                    finishCases(manager, loc);
                 } catch (Throwable ex) { fail(ex); }
             }, 50);
         } catch (Throwable ex) { fail(ex); }
         return true;
     }
+    private boolean cancelUnload = true;
+    private void finishCases(PhotographerManager manager, org.bukkit.Location loc) throws Exception {
+        manager.createPhotographer("Again", loc).stopRecording(false, true);
+        byte[] first = Files.readAllBytes(Path.of("replay/Again.mcpr"));
+        var overlap = manager.createPhotographer("Again", loc);
+        var delayed = manager.createPhotographer("Delayed", loc);
+        var handle = ((CraftPlayer) delayed).getHandle();
+        var level = handle.level();
+        var chunk = new ClientboundLevelChunkWithLightPacket(level.getChunkAt(handle.blockPosition()), level.getChunkSource().getLightEngine(), null, null, false);
+        chunk.setReady(false);
+        ((CraftPlayer) overlap).getHandle().connection.send(chunk);
+        overlap.stopRecording();
+        manager.createPhotographer("Again", loc).stopRecording();
+        var blocked = manager.createPhotographer("Blocked", loc);
+        ((CraftPlayer) blocked).getHandle().connection.send(chunk);
+        boolean reported = false;
+        try { blocked.stopRecording(false, true); }
+        catch (IllegalStateException ex) { reported = ex.getMessage().contains("Incomplete replay"); }
+        check(reported && !Files.exists(Path.of("replay/Blocked.mcpr")), "synchronous incomplete stop explicit without archive");
+        handle.connection.send(chunk);
+        handle.connection.send(new ClientboundSetHealthPacket(17.25f, 4, 1));
+        delayed.stopRecording();
+        Bukkit.getScheduler().runTaskLater(this, () -> chunk.setReady(true), 2);
+        var extra = new org.bukkit.WorldCreator("recordtest").type(org.bukkit.WorldType.FLAT).createWorld();
+        Bukkit.getPluginManager().registerEvents(new org.bukkit.event.Listener() {
+            @org.bukkit.event.EventHandler public void unload(org.bukkit.event.world.WorldUnloadEvent e) {
+                if (e.getWorld() == extra && cancelUnload) e.setCancelled(true);
+            }
+        }, this);
+        var cam = manager.createPhotographer("Unloading", extra.getSpawnLocation());
+        check(!Bukkit.unloadWorld(extra, false) && manager.getPhotographer("Unloading") == cam, "cancel unload preserves camera");
+        cancelUnload = false;
+        boolean removed = Bukkit.unloadWorld(extra, true) && manager.getPhotographer("Unloading") == null;
+        getLogger().info("unload detached immediately=" + removed);
+        Bukkit.getScheduler().runTaskLater(this, () -> {
+            try {
+                var again = Path.of("replay");
+                try (var paths = Files.list(again)) {
+                    var files = paths.filter(p -> p.getFileName().toString().startsWith("Again") && p.toString().endsWith(".mcpr")).toList();
+                    check(files.size() == 3, "three repeated archives");
+                    for (var path : files) {
+                        try (var zip = new ZipFile(path.toFile())) {
+                            var crc = new CRC32();
+                            crc.update(zip.getInputStream(zip.getEntry("recording.tmcpr")).readAllBytes());
+                            check(crc.getValue() == Long.parseLong(new String(zip.getInputStream(zip.getEntry("recording.tmcpr.crc32")).readAllBytes())), "repeat CRC " + path);
+                        }
+                    }
+                }
+                check(java.util.Arrays.equals(first, Files.readAllBytes(again.resolve("Again.mcpr"))), "original recording preserved");
+                verify(again.resolve("Delayed.mcpr").toFile());
+                check(removed && Files.isRegularFile(again.resolve("Unloading.mcpr")), "unload detached and saved");
+                var replacement = new org.bukkit.WorldCreator("recordtest").createWorld();
+                var fresh = manager.createPhotographer("Unloading", replacement.getSpawnLocation());
+                check(fresh != null && fresh != cam && fresh.getWorld() == replacement, "replacement world fresh camera");
+                fresh.stopRecording(false, false);
+                getLogger().info("PROBE_FINISH PASS");
+            } catch (Throwable ex) { fail(ex); }
+        }, 35);
+    }
     private void verify(File file) throws IOException {
+        boolean delayed = file.getName().equals("Delayed.mcpr");
         try (var zip = new ZipFile(file)) {
             var meta = JsonParser.parseReader(new InputStreamReader(zip.getInputStream(zip.getEntry("metaData.json")))).getAsJsonObject();
-            check(meta.get("protocol").getAsInt() == SharedConstants.getCurrentVersion().protocolVersion() && meta.get("serverName").getAsString().equals("ReplayProbe") && meta.get("fileFormat").getAsString().equals("MCPR"), "metadata");
+            if (!delayed) check(meta.get("protocol").getAsInt() == SharedConstants.getCurrentVersion().protocolVersion() && meta.get("serverName").getAsString().equals("ReplayProbe") && meta.get("fileFormat").getAsString().equals("MCPR"), "metadata");
             var crc = new CRC32();
             var in = new DataInputStream(new CheckedInputStream(zip.getInputStream(zip.getEntry("recording.tmcpr")), crc));
             ProtocolInfo<?> protocol = LoginProtocols.CLIENTBOUND;
             int last = 0, count = 0, chunks = 0, pause = -1;
             UUID witness = UUID.fromString(Files.readString(Path.of("witness.id")));
-            check(meta.getAsJsonArray("players").size() == 1 && meta.getAsJsonArray("players").get(0).getAsString().equals(witness.toString()), "tracked player metadata");
+            if (!delayed) check(meta.getAsJsonArray("players").size() == 1 && meta.getAsJsonArray("players").get(0).getAsString().equals(witness.toString()), "tracked player metadata");
             boolean known = false, spawned = false;
             boolean login = false, marker = false, rain = false, clock = false;
             while (in.available() > 0) {
@@ -132,7 +192,7 @@ public class ReplayProbe extends JavaPlugin {
                     if (packet instanceof ClientboundLoginFinishedPacket) protocol = ConfigurationProtocols.CLIENTBOUND;
                     else if (packet instanceof ClientboundFinishConfigurationPacket) protocol = GameProtocols.CLIENTBOUND_TEMPLATE.bind(RegistryFriendlyByteBuf.decorator(MinecraftServer.getServer().registryAccess()));
                     else if (packet instanceof ClientboundLoginPacket) login = true;
-                    else if (packet instanceof ClientboundLevelChunkWithLightPacket) chunks++;
+                    else if (packet instanceof ClientboundLevelChunkWithLightPacket) { if (delayed && marker) throw new IOException("late chunk ordering"); chunks++; }
                     else if (packet instanceof ClientboundSystemChatPacket || packet instanceof ClientboundPlayerChatPacket) throw new IOException("chat not filtered");
                     else if (packet instanceof ClientboundSetTimePacket t && t.clockUpdates().values().stream().anyMatch(c -> c.totalTicks() == 6000 && c.rate() == 0)) clock = true;
                     else if (packet instanceof ClientboundPlayerInfoUpdatePacket info && info.entries().stream().anyMatch(e -> e.profileId().equals(witness))) known = true;
@@ -146,6 +206,10 @@ public class ReplayProbe extends JavaPlugin {
                     else if (packet instanceof ClientboundGameEventPacket g && g.getEvent() == ClientboundGameEventPacket.START_RAINING) rain = true;
                     count++;
                 } finally { b.release(); }
+            }
+            if (delayed) {
+                check(chunks > 0 && marker, "delayed chunk and following marker");
+                return;
             }
             check(spawned, "witness spawned");
             check(login && marker && rain && clock && chunks > 0 && last > 0 && meta.get("duration").getAsInt() == last, "decoded frames=" + count + " chunks=" + chunks + " duration=" + last + " login=" + login + " marker=" + marker + " rain=" + rain + " clock=" + clock);
