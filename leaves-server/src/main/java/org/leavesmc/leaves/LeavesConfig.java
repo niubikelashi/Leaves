@@ -1,8 +1,6 @@
 package org.leavesmc.leaves;
 
-import io.papermc.paper.adventure.PaperAdventure;
 import io.papermc.paper.configuration.GlobalConfiguration;
-import net.kyori.adventure.text.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
@@ -1271,7 +1269,7 @@ public final class LeavesConfig {
                     return;
                 }
                 for (ServerPlayer player : MinecraftServer.getServer().getPlayerList().getPlayers()) {
-                    player.adventure$displayName = value ? PaperAdventure.asAdventure(player.getDisplayName()) : Component.text(player.getScoreboardName());
+                    player.leavesRefreshName(value);
                 }
             }
         }
