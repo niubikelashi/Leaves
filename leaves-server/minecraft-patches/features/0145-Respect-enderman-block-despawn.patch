@@ -1,0 +1,19 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: compat-bot <compat-bot@localhost>
+Date: Sat, 2 Jan 2027 01:07:00 +0800
+Subject: [PATCH] Respect the carried block despawn option for endermen
+
+---
+ net/minecraft/world/entity/monster/Enderman.java | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/net/minecraft/world/entity/monster/Enderman.java b/net/minecraft/world/entity/monster/Enderman.java
+--- a/net/minecraft/world/entity/monster/Enderman.java
++++ b/net/minecraft/world/entity/monster/Enderman.java
+@@ -450,4 +450,5 @@
+     @Override
+     public boolean requiresCustomPersistence() {
+-        return super.requiresCustomPersistence() || this.getCarriedBlock() != null;
++        return super.requiresCustomPersistence()
++            || (this.getCarriedBlock() != null && !org.leavesmc.leaves.LeavesConfig.modify.despawnEndermanWithBlock);
+     }
