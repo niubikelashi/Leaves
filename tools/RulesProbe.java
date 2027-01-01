@@ -41,6 +41,34 @@ public class RulesProbe extends JavaPlugin implements Listener {
             e.setCancelled(cancel);
         }
     }
+    private void endermanDespawn() {
+        var profile = new GameProfile(UUID.randomUUID(), "RangeProbe");
+        var player = new ServerPlayer(level.getServer(), level, profile, ClientInformation.createDefault());
+        player.connection = new ServerGamePacketListenerImpl(level.getServer(), new BotConnection(), player, CommonListenerCookie.createInitial(profile, false));
+        player.snapTo(6,100,6);
+        player.setClientLoaded(true);
+        boolean previous = LeavesConfig.modify.despawnEndermanWithBlock;
+        level.addNewPlayer(player);
+        try {
+            for (boolean enabled : List.of(false, true)) {
+                LeavesConfig.modify.despawnEndermanWithBlock = enabled;
+                for (boolean carrying : List.of(false, true)) {
+                    for (boolean persistent : List.of(false, true)) {
+                        var mob = new net.minecraft.world.entity.monster.Enderman(EntityTypes.ENDERMAN, level);
+                        mob.snapTo(518, 100, 6);
+                        if (carrying) mob.setCarriedBlock(net.minecraft.world.level.block.Blocks.DIRT.defaultBlockState());
+                        if (persistent) mob.setPersistenceRequired();
+                        mob.checkDespawn();
+                        check(mob.isRemoved() == (!persistent && (!carrying || enabled)),
+                            "enderman enabled=" + enabled + " carrying=" + carrying + " persistent=" + persistent + " removed=" + mob.isRemoved());
+                    }
+                }
+            }
+        } finally {
+            LeavesConfig.modify.despawnEndermanWithBlock = previous;
+            level.removePlayerImmediately(player, Entity.RemovalReason.DISCARDED);
+        }
+    }
     private void random(boolean enabled) {
         var cfg = LeavesConfig.modify;
         cfg.flattenTriangularDistribution = cfg.useVanillaRandom = enabled;
@@ -235,6 +263,7 @@ public class RulesProbe extends JavaPlugin implements Listener {
                     pick.setDamageValue(300);
                     check(pick.getDamageValue() == (enabled ? 300 : pick.getMaxDamage()) && ItemStack.validateStrict(pick).isError(), "damage enabled="+enabled);
                 }
+                endermanDespawn();
                 boxes();
                 oldBoxes();
                 for (boolean enabled : List.of(false,true)) for (boolean veto : List.of(false,true)) fishing(enabled, veto);
