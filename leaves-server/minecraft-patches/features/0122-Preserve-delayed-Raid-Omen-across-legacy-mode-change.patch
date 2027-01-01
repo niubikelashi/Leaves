@@ -1,0 +1,22 @@
+From e1569d0fa2d26c9761452365106422617bd1afcd Mon Sep 17 00:00:00 2001
+From: compat-bot <compat-bot@localhost>
+Date: Fri, 1 Jan 2027 18:11:06 +0800
+Subject: [PATCH 122/122] Preserve delayed Raid Omen across legacy mode changes
+
+---
+ net/minecraft/world/effect/RaidOmenMobEffect.java | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/net/minecraft/world/effect/RaidOmenMobEffect.java b/net/minecraft/world/effect/RaidOmenMobEffect.java
+index 12ed1d7..2c184fd 100644
+--- a/net/minecraft/world/effect/RaidOmenMobEffect.java
++++ b/net/minecraft/world/effect/RaidOmenMobEffect.java
+@@ -21,7 +21,7 @@ class RaidOmenMobEffect extends MobEffect {
+         if (mob instanceof ServerPlayer player && !mob.isSpectator()) {
+             BlockPos raidOmenPosition = player.getRaidOmenPosition();
+             if (raidOmenPosition != null) {
+-                level.getRaids().createOrExtendRaid(player, raidOmenPosition);
++                level.getRaids().createOrExtendRaid(player, raidOmenPosition, MobEffects.RAID_OMEN);
+                 player.clearRaidOmenPosition();
+                 return false;
+             }
