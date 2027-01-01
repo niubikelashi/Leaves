@@ -171,6 +171,41 @@ public final class StabilityProbe extends JavaPlugin implements org.bukkit.event
             level.removeBlock(pos, false);
         }
     }
+    private UpdateSuppressionException placementFault;
+    private void placementFailure(ServerLevel level, BlockPos base) {
+        var pos = base.above();
+        var hit = new BlockHitResult(Vec3.atCenterOf(base), Direction.UP, base, false);
+        var outer = new ArrayList<net.minecraft.world.entity.item.ItemEntity>();
+        var saved = level.captureDrops;
+        var expected = new UpdateSuppressionException(null, null, null, null, fault);
+        int prior = places;
+        try {
+            level.captureDrops = outer;
+            player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.DIRT, 2));
+            placementFault = expected;
+            boolean propagated = false;
+            try {
+                player.getMainHandItem().useOn(new net.minecraft.world.item.context.UseOnContext(player, InteractionHand.MAIN_HAND, hit));
+            } catch (UpdateSuppressionException ex) {
+                if (ex != expected) throw ex;
+                propagated = true;
+            }
+            var state = level.getBlockState(pos);
+            boolean clean = !level.captureBlockStates && level.capturedBlockStates.isEmpty() && level.capturedBlockEntities.isEmpty()
+                && level.captureDrops == outer && outer.isEmpty();
+            check(propagated && placementFault == null && state.isAir() && player.getMainHandItem().getCount() == 2
+                && places == prior && clean, "place fault propagated=" + propagated + " block=" + state + " count="
+                + player.getMainHandItem().getCount() + " events=" + (places-prior) + " clean=" + clean);
+        } finally {
+            placementFault = null;
+            level.captureDrops = saved;
+            level.removeBlock(pos, false);
+        }
+        player.getMainHandItem().useOn(new net.minecraft.world.item.context.UseOnContext(player, InteractionHand.MAIN_HAND, hit));
+        check(level.getBlockState(pos).is(Blocks.DIRT) && player.getMainHandItem().getCount() == 1 && places == prior + 1,
+            "next placement consumes one item and fires once");
+        level.removeBlock(pos, false);
+    }
     private void test(ServerLevel level) throws Exception {
         var api = player.getBukkitEntity();
         api.setGameMode(org.bukkit.GameMode.SURVIVAL);
@@ -251,6 +286,7 @@ public final class StabilityProbe extends JavaPlugin implements org.bukkit.event
         check(batches.size() == 2 && batches.getFirst().startsWith("7:[CLAY_BALL") && batches.getLast().equals("6:[DIRT]")
             && clay == 4 && dirt.getAsInt() == before + 1 && level.captureDrops == null, "nested batches=" + batches + " clay=" + clay + " dirt=" + dirt.getAsInt());
         snow(level, base.above());
+        placementFailure(level, base);
     }
     @Override public boolean onCommand(CommandSender sender, Command cmd, String label, String[] args) {
         var level = ((CraftWorld) Bukkit.getWorlds().getFirst()).getHandle();
@@ -259,6 +295,15 @@ public final class StabilityProbe extends JavaPlugin implements org.bukkit.event
         var list = level.getServer().getPlayerList();
         try {
             player = new ServerPlayer(level.getServer(), level, profile, ClientInformation.createDefault()) {
+                @Override public boolean hasInfiniteMaterials() {
+                    if (placementFault != null && level.captureBlockStates && !level.capturedBlockStates.isEmpty()
+                        && level.getBlockState(new BlockPos(6,125,4)).is(Blocks.DIRT)) {
+                        var error = placementFault;
+                        placementFault = null;
+                        throw error;
+                    }
+                    return super.hasInfiniteMaterials();
+                }
                 @Override public boolean preventsBlockDrops() {
                     if (inject && level.captureDrops != null) throw fault;
                     if (nest && !inside && level.captureDrops != null) {
