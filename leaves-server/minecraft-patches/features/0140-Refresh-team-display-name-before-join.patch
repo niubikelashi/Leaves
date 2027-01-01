@@ -1,0 +1,21 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: compat-bot <compat-bot@localhost>
+Date: Fri, 1 Jan 2027 21:18:00 +0800
+Subject: [PATCH] Refresh team display name before join
+
+---
+ net/minecraft/server/players/PlayerList.java | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/net/minecraft/server/players/PlayerList.java b/net/minecraft/server/players/PlayerList.java
+--- a/net/minecraft/server/players/PlayerList.java
++++ b/net/minecraft/server/players/PlayerList.java
+@@ -227,6 +227,8 @@
+         this.players.add(player);
+         this.playersByName.put(player.getScoreboardName().toLowerCase(java.util.Locale.ROOT), player); // Spigot
+         this.playersByUUID.put(player.getUUID(), player);
++        // Leaves - team updates between construction and registration could not find this player.
++        player.leavesRefreshName(org.leavesmc.leaves.LeavesConfig.fix.vanillaDisplayName);
+         this.server.invalidateConsoleCommandData(); // Paper - Console command view
+         // this.broadcastAll(ClientboundPlayerInfoUpdatePacket.createPlayerInitializing(List.of(player))); // CraftBukkit - replaced with loop below
+         // Paper start - Fire PlayerJoinEvent when Player is actually ready; correctly register player BEFORE PlayerJoinEvent, so the entity is valid and doesn't require tick delay hacks
