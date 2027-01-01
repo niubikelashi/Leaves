@@ -1,0 +1,37 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves <leaves@localhost>
+Date: Fri, 1 Jan 2027 12:45:00 +0800
+Subject: [PATCH] 0017-Forward-death-rewards
+
+
+diff --git a/src/main/java/org/bukkit/craftbukkit/event/CraftEventFactory.java b/src/main/java/org/bukkit/craftbukkit/event/CraftEventFactory.java
+--- a/src/main/java/org/bukkit/craftbukkit/event/CraftEventFactory.java
++++ b/src/main/java/org/bukkit/craftbukkit/event/CraftEventFactory.java
+@@ -981,7 +981,10 @@
+     public static EntityDeathEvent callEntityDeathEvent(ServerLevel level, net.minecraft.world.entity.LivingEntity victim, DamageSource damageSource, List<Entity.DefaultDrop> drops, boolean delayedDrops) { // Paper - Restore vanilla drops behavior
+         CraftLivingEntity entity = (CraftLivingEntity) victim.getBukkitEntity();
+         CraftDamageSource bukkitDamageSource = new CraftDamageSource(damageSource);
+-        EntityDeathEvent event = new EntityDeathEvent(entity, bukkitDamageSource, new io.papermc.paper.util.TransformingRandomAccessList<>(drops, Entity.DefaultDrop::stack, FROM_FUNCTION), victim.getExpReward(level, damageSource.getEntity())); // Paper - Restore vanilla drops behavior
++        // Leaves - catalyst rewards also apply to environmental deaths. Reuse the drop roll where possible.
++        int dropped = victim.getExpReward(level, damageSource.getEntity());
++        int reward = dropped != 0 ? dropped : victim.getExperienceReward(level, damageSource.getEntity());
++        EntityDeathEvent event = new EntityDeathEvent(entity, bukkitDamageSource, new io.papermc.paper.util.TransformingRandomAccessList<>(drops, Entity.DefaultDrop::stack, FROM_FUNCTION), dropped, reward);
+         populateFields(victim, event); // Paper - make cancellable
+         event.callEvent();
+ 
+@@ -991,6 +994,7 @@
+ 
+         playDeathSound(victim, event, damageSource);
+         victim.expToDrop = event.getDroppedExp();
++        victim.leavesDeathReward = event.getRewardExp();
+ 
+         Runnable dropAll = () -> {
+             dropAllItems(drops, item -> victim.spawnAtLocation(level, item));
+@@ -1035,6 +1039,7 @@
+         victim.newLevel = event.getNewLevel();
+         victim.newTotalExp = event.getNewTotalExp();
+         victim.expToDrop = event.getDroppedExp();
++        victim.leavesDeathReward = event.getRewardExp();
+         victim.newExp = event.getNewExp();
+ 
+         dropAllItems(drops, item -> victim.drop(item, false, Prediction.PREDICTED, true, true, null));
