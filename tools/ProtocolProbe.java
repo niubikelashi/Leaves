@@ -161,7 +161,9 @@ public final class ProtocolProbe extends JavaPlugin implements Listener {
             Bukkit.getScheduler().runTask(this, () -> {
                 try {
                     var list = player.level().getServer().getPlayerList();
+                    LeavesConfig.protocol.bborProtocol = false;
                     list.remove(player);
+                    LeavesConfig.protocol.bborProtocol = true;
                     sent.clear();
                     list.reloadResources();
                     check(!sent("bbor:structure_list_sync_v1"), "leave clears raw subscription");
