@@ -17,7 +17,11 @@ import org.slf4j.Logger;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.Optional;
+import java.util.UUID;
 
 public class BotDataStorage implements IPlayerDataStorage {
 
@@ -38,7 +42,7 @@ public class BotDataStorage implements IPlayerDataStorage {
         this.savedBotList = new CompoundTag();
         if (this.botListFile.exists() && this.botListFile.isFile()) {
             try {
-                Optional.of(NbtIo.readCompressed(this.botListFile.toPath(), NbtAccounter.unlimitedHeap())).ifPresent(tag -> this.savedBotList = tag);
+                Optional.of(NbtIo.readCompressed(this.botListFile.toPath(), NbtAccounter.create(64L << 20))).ifPresent(tag -> this.savedBotList = tag);
             } catch (Exception exception) {
                 BotDataStorage.LOGGER.warn("Failed to load player data list");
             }
@@ -47,90 +51,86 @@ public class BotDataStorage implements IPlayerDataStorage {
 
     @Override
     public void save(Player player) {
-        boolean flag = true;
-        try {
-            CompoundTag nbt = TagUtil.saveEntityWithoutId(player);
-            File file = new File(this.botDir, player.getStringUUID() + ".dat");
-
-            if (file.exists() && file.isFile()) {
-                if (!file.delete()) {
-                    throw new IOException("Failed to delete file: " + file);
-                }
-            }
-            if (!file.createNewFile()) {
-                throw new IOException("Failed to create nbt file: " + file);
-            }
-            NbtIo.writeCompressed(nbt, file.toPath());
-        } catch (Exception exception) {
-            BotDataStorage.LOGGER.warn("Failed to save fakeplayer data for {}", player.getScoreboardName(), exception);
-            flag = false;
+        if (!(player instanceof ServerBot bot) || !saveBot(bot)) {
+            throw new IllegalStateException("Could not persist fakeplayer");
         }
+    }
 
-        if (flag && player instanceof ServerBot bot) {
-            CompoundTag nbt = new CompoundTag();
-            nbt.putString("name", bot.createState.name());
-            nbt.store("uuid", UUIDUtil.CODEC, bot.getUUID());
-            nbt.putBoolean("resume", bot.resume);
-            this.savedBotList.put(bot.createState.realName(), nbt);
-            this.saveBotList();
+    private static void replace(Path target, CompoundTag data) throws IOException {
+        Path temporary = Files.createTempFile(target.getParent(), "bot-", ".tmp");
+        try {
+            NbtIo.writeCompressed(data, temporary);
+            Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } finally {
+            Files.deleteIfExists(temporary);
+        }
+    }
+
+    boolean saveBot(ServerBot bot) {
+        String raw = bot.createState.realName();
+        if (!BotUtil.getBotUUID(raw).equals(bot.getUUID())) return false;
+        try {
+            CompoundTag entry = new CompoundTag();
+            entry.putString("name", bot.createState.name());
+            entry.store("uuid", UUIDUtil.CODEC, bot.getUUID());
+            entry.putBoolean("resume", bot.resume);
+            CompoundTag updated = this.savedBotList.copy();
+            updated.put(raw, entry);
+            replace(this.botDir.toPath().resolve(bot.getStringUUID() + ".dat"), TagUtil.saveEntityWithoutId(bot));
+            replace(this.botListFile.toPath(), updated);
+            this.savedBotList = updated;
+            return true;
+        } catch (Exception exception) {
+            LOGGER.warn("Failed to save fakeplayer data for {}", raw, exception);
+            return false;
         }
     }
 
     @Override
     public Optional<ValueInput> load(Player player, ProblemReporter reporter) {
-        return this.load(player.getScoreboardName(), player.getStringUUID()).map(nbt -> {
+        if (!(player instanceof ServerBot)) return Optional.empty();
+        String raw = player.getScoreboardName();
+        UUID expected = BotUtil.getBotUUID(raw);
+        if (!expected.equals(player.getUUID())) return Optional.empty();
+        CompoundTag entry = this.savedBotList.getCompound(raw).orElse(null);
+        if (entry == null || !entry.read("uuid", UUIDUtil.CODEC).filter(expected::equals).isPresent()) return Optional.empty();
+        return this.read(expected.toString()).flatMap(nbt -> {
+            CompoundTag status = nbt.getCompound("createStatus").orElse(null);
+            if (status == null || !raw.equals(status.getStringOr("realName", ""))
+                || !entry.getStringOr("name", "").equals(status.getStringOr("name", ""))
+                || nbt.read("UUID", UUIDUtil.CODEC).filter(expected::equals).isEmpty()) {
+                LOGGER.warn("Refusing inconsistent fakeplayer data for {}", raw);
+                return Optional.empty();
+            }
+            status.putString("name", BotUtil.getFullName(raw));
             ValueInput valueInput = TagValueInput.create(reporter, player.registryAccess(), nbt);
             player.load(valueInput);
-            return valueInput;
+            return Optional.of(valueInput);
         });
     }
 
-    private Optional<CompoundTag> load(String name, String uuid) {
-        File file = new File(this.botDir, uuid + ".dat");
-
-        if (file.exists() && file.isFile()) {
-            try {
-                Optional<CompoundTag> optional = Optional.of(NbtIo.readCompressed(file.toPath(), NbtAccounter.unlimitedHeap()));
-                if (!file.delete()) {
-                    throw new IOException("Failed to delete fakeplayer data");
-                }
-                this.savedBotList.remove(name);
-                this.saveBotList();
-                return optional;
-            } catch (Exception exception) {
-                BotDataStorage.LOGGER.warn("Failed to load fakeplayer data for {}", name);
-            }
+    void consume(String raw) {
+        CompoundTag updated = this.savedBotList.copy();
+        updated.remove(raw);
+        try {
+            replace(this.botListFile.toPath(), updated);
+            this.savedBotList = updated;
+            Files.deleteIfExists(this.botDir.toPath().resolve(BotUtil.getBotUUID(raw) + ".dat"));
+        } catch (IOException error) {
+            LOGGER.warn("Failed to retire restored fakeplayer data for {}", raw, error);
         }
-
-        return Optional.empty();
     }
 
     public Optional<CompoundTag> read(String uuid) {
         File file = new File(this.botDir, uuid + ".dat");
         if (file.exists() && file.isFile()) {
             try {
-                return Optional.of(NbtIo.readCompressed(file.toPath(), NbtAccounter.unlimitedHeap()));
+                return Optional.of(NbtIo.readCompressed(file.toPath(), NbtAccounter.create(64L << 20)));
             } catch (Exception exception) {
                 BotDataStorage.LOGGER.warn("Failed to read fakeplayer data for {}", uuid);
             }
         }
         return Optional.empty();
-    }
-
-    private void saveBotList() {
-        try {
-            if (this.botListFile.exists() && this.botListFile.isFile()) {
-                if (!this.botListFile.delete()) {
-                    throw new IOException("Failed to delete file: " + this.botListFile);
-                }
-            }
-            if (!this.botListFile.createNewFile()) {
-                throw new IOException("Failed to create nbt file: " + this.botListFile);
-            }
-            NbtIo.writeCompressed(this.savedBotList, this.botListFile.toPath());
-        } catch (Exception exception) {
-            BotDataStorage.LOGGER.warn("Failed to save player data list");
-        }
     }
 
     public CompoundTag getSavedBotList() {
