@@ -1,0 +1,23 @@
+From 99fee120c929e871e77deb844dd68827d2cc11f0 Mon Sep 17 00:00:00 2001
+From: compat-bot <compat-bot@localhost>
+Date: Fri, 1 Jan 2027 17:49:52 +0800
+Subject: [PATCH 115/117] Consume the triggering omen on cancelled legacy raids
+
+---
+ net/minecraft/world/entity/raid/Raids.java | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/net/minecraft/world/entity/raid/Raids.java b/net/minecraft/world/entity/raid/Raids.java
+index bc0f31a..70801b6 100644
+--- a/net/minecraft/world/entity/raid/Raids.java
++++ b/net/minecraft/world/entity/raid/Raids.java
+@@ -141,7 +141,8 @@ public class Raids extends SavedData {
+         if (!raid.isStarted() || (raid.isInProgress() && raid.getRaidOmenLevel() < raid.getMaxRaidOmenLevel())) { // CraftBukkit - fixed a bug with raid: players could add up Bad Omen level even when the raid had finished
+             // CraftBukkit start
+             if (!org.bukkit.craftbukkit.event.CraftEventFactory.callRaidTriggerEvent(level, raid, player)) {
+-                player.removeEffect(net.minecraft.world.effect.MobEffects.RAID_OMEN);
++                player.removeEffect(org.leavesmc.leaves.LeavesConfig.modify.oldMC.oldRaidBehavior && player.hasEffect(net.minecraft.world.effect.MobEffects.BAD_OMEN)
++                    ? net.minecraft.world.effect.MobEffects.BAD_OMEN : net.minecraft.world.effect.MobEffects.RAID_OMEN);
+                 return null;
+             }
+ 
