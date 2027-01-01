@@ -98,3 +98,14 @@ diff --git a/net/minecraft/server/dedicated/DedicatedServer.java b/net/minecraft
          this.setBotList(new org.leavesmc.leaves.bot.BotList(this));
          this.getBotList().loadBotInfo();
          this.server.spark.enableEarlyIfRequested(); // Paper - spark
+diff --git a/net/minecraft/server/network/ServerGamePacketListenerImpl.java b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
+--- a/net/minecraft/server/network/ServerGamePacketListenerImpl.java
++++ b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
+@@ -2909,6 +2909,7 @@
+         this.removePlayerFromWorld();
+         this.send(ClientboundStartConfigurationPacket.INSTANCE);
+         this.connection.setupOutboundProtocol(ConfigurationProtocols.CLIENTBOUND);
++        org.leavesmc.leaves.bytebuf.internal.InternalBytebufHandler.enterConfiguration(this.connection);
+     }
+ 
+     @Override
