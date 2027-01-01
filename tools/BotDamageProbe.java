@@ -117,10 +117,12 @@ public class BotDamageProbe extends JavaPlugin implements Listener {
         events=0;
         new ServerboundAttackPacket(target.getId()).handle(player.connection);
         String result = what + " " + hp + "->" + target.getHealth() + " age=" + target.tickCount + " events=" + events;
-        check(expect ? target.getHealth() < hp && events == 1 : target.getHealth() == hp, result);
+        check((expect ? target.getHealth() < hp : target.getHealth() == hp) && events == (expect || cancel ? 1 : 0), result);
     }
     private void test() {
-        check(player.level().getEntity(bot.getId()) == bot && player.hasLineOfSight(bot) && player.distanceTo(bot) < 3, "tracked visible bot");
+        var tracker = bot.moonrise$getTrackedEntity();
+        check(tracker != null && tracker.seenBy.contains(player.connection), "attacker tracks bot");
+        check(player.level().getEntity(bot.getId()) == bot && player.hasLineOfSight(bot) && player.distanceTo(bot) < 3, "bot in reach and line of sight");
         query("bot list");
         query("minecraft:data get entity @e[type=minecraft:player,name=Probe,limit=1] Health");
         query("minecraft:data get entity @e[name=Probe,distance=..5,limit=1] Health");
