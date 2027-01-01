@@ -1,0 +1,21 @@
+From 5e832ecbbfff9496a471809940fe6d9299836d12 Mon Sep 17 00:00:00 2001
+From: compat-bot <compat-bot@localhost>
+Date: Fri, 1 Jan 2027 18:39:12 +0800
+Subject: [PATCH] Seed only private squid streams to restore tentacle timing
+
+---
+ net/minecraft/world/entity/animal/squid/Squid.java | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/net/minecraft/world/entity/animal/squid/Squid.java b/net/minecraft/world/entity/animal/squid/Squid.java
+index 3d5a88d..d91238b 100644
+--- a/net/minecraft/world/entity/animal/squid/Squid.java
++++ b/net/minecraft/world/entity/animal/squid/Squid.java
+@@ -52,6 +52,7 @@ public class Squid extends AgeableWaterCreature {
+ 
+     public Squid(final EntityType<? extends Squid> type, final Level level) {
+         super(type, level);
++        if (org.leavesmc.leaves.LeavesConfig.modify.useVanillaRandom && this.random != SHARED_RANDOM) this.random.setSeed(this.getId());
+         this.tentacleSpeed = 1.0F / (this.random.nextFloat() + 1.0F) * 0.2F;
+     }
+ 
