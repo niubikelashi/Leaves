@@ -125,10 +125,11 @@ public class BotList {
         try (ProblemReporter.ScopedCollector scopedCollector = new ProblemReporter.ScopedCollector(bot.problemPath(), LOGGER)) {
             optional = playerIO.load(bot, scopedCollector);
         } catch (Exception e) {
-            throw new RuntimeException(e);
+            LOGGER.warn("Failed to restore fakeplayer {}", realName, e);
+            return null;
         }
 
-        if (optional.isEmpty()) {
+        if (optional.isEmpty() || !uuid.equals(bot.getUUID()) || bot.createState == null || !realName.equals(bot.createState.realName())) {
             return null;
         }
         ValueInput nbt = optional.get();
@@ -145,7 +146,12 @@ public class BotList {
         }
 
         ServerLevel world = this.server.getLevel(resourcekey);
-        return this.placeNewBot(bot, world, bot.getLocation(), nbt);
+        if (world == null) return null;
+        Location location = bot.getLocation();
+        location.setWorld(world.getWorld());
+        ServerBot joined = this.placeNewBot(bot, world, location, nbt);
+        if (joined != null && playerIO == this.dataStorage) this.dataStorage.consume(realName);
+        return joined;
     }
 
     public ServerBot placeNewBot(@NotNull ServerBot bot, ServerLevel world, Location location, ValueInput save) {
@@ -211,7 +217,7 @@ public class BotList {
         this.server.server.getPluginManager().callEvent(event);
 
         if (event.isCancelled() && event.getReason() != BotRemoveEvent.RemoveReason.INTERNAL) {
-            return true;
+            return false;
         }
 
         if (bot.removeTaskId != -1) {
@@ -219,11 +225,15 @@ public class BotList {
             bot.removeTaskId = -1;
         }
 
-        bot.disconnect();
-
         if (event.shouldSave()) {
-            playerIO.save(bot);
-        } else {
+            if (playerIO == this.dataStorage) {
+                if (!this.dataStorage.saveBot(bot) && reason != BotRemoveEvent.RemoveReason.INTERNAL) return false;
+            } else {
+                playerIO.save(bot);
+            }
+        }
+        bot.disconnect();
+        if (!event.shouldSave()) {
             bot.dropAll(true);
             botsNameByWorldUuid.getOrDefault(bot.level().uuid.toString(), new HashSet<>()).remove(bot.getBukkitEntity().getRawName());
         }
@@ -300,7 +310,8 @@ public class BotList {
         }
         CompoundTag savedBotList = this.getSavedBotList().copy();
         for (String realName : savedBotList.keySet()) {
-            CompoundTag nbt = savedBotList.getCompound(realName).orElseThrow();
+            CompoundTag nbt = savedBotList.getCompound(realName).orElse(null);
+            if (nbt == null) continue;
             if (!nbt.getBoolean("resume").orElse(false)) {
                 continue;
             }
