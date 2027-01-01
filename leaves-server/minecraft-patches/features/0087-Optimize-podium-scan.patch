@@ -1,0 +1,27 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: compat-bot <compat-bot@localhost>
+Date: Fri, 1 Jan 2027 16:31:15 +0800
+Subject: [PATCH] Avoid repeating overlapping dragon podium matches while
+ retaining arena search order
+
+---
+ .../world/level/dimension/end/EnderDragonFight.java         | 6 +++++-
+ 1 file changed, 5 insertions(+), 1 deletion(-)
+
+diff --git a/net/minecraft/world/level/dimension/end/EnderDragonFight.java b/net/minecraft/world/level/dimension/end/EnderDragonFight.java
+index 06657e723cb734bb60a3c67d6da8818fe7887203..bb0fe7c06e3cee00e0f25e9f6a818107e6d28834 100644
+--- a/net/minecraft/world/level/dimension/end/EnderDragonFight.java
++++ b/net/minecraft/world/level/dimension/end/EnderDragonFight.java
+@@ -345,7 +345,11 @@ public class EnderDragonFight extends SavedData {
+         int maxY = this.level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING, endPodiumLocation).getY();
+ 
+         for (int y = maxY; y >= this.level.getMinY(); y--) {
+-            BlockPattern.BlockPatternMatch match = this.exitPortalPattern.find(this.level, new BlockPos(endPodiumLocation.getX(), y, endPodiumLocation.getZ()));
++            // Leaves - the previous full search already ruled out all but the newly exposed bottom slice.
++            BlockPos candidate = new BlockPos(endPodiumLocation.getX(), y, endPodiumLocation.getZ());
++            BlockPattern.BlockPatternMatch match = y < maxY && org.leavesmc.leaves.LeavesConfig.performance.optimizedDragonRespawn
++                ? org.leavesmc.leaves.util.BlockPatternHelper.partialSearchAround(this.exitPortalPattern, this.level, candidate)
++                : this.exitPortalPattern.find(this.level, candidate);
+             if (match != null) {
+                 if (this.exitPortalLocation == null) {
+                     this.exitPortalLocation = match.getBlock(3, 3, 3).getPos();
