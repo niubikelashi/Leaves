@@ -1,0 +1,72 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: compat-bot <compat-bot@localhost>
+Date: Fri, 1 Jan 2027 15:46:13 +0800
+Subject: [PATCH] Restore whole stack extraction without losing partial
+ transfers or replaying synthetic wool output
+
+---
+ .../level/block/entity/HopperBlockEntity.java | 36 +++++++++++++++++++
+ 1 file changed, 36 insertions(+)
+
+diff --git a/net/minecraft/world/level/block/entity/HopperBlockEntity.java b/net/minecraft/world/level/block/entity/HopperBlockEntity.java
+index 7315c62343b717991396e335b1a9aafdc0aadf6d..02cc41782de645669eca523f0e25baf4bb4070ef 100644
+--- a/net/minecraft/world/level/block/entity/HopperBlockEntity.java
++++ b/net/minecraft/world/level/block/entity/HopperBlockEntity.java
+@@ -193,6 +193,7 @@ public class HopperBlockEntity extends RandomizableContainerBlockEntity implemen
+                 var counter = org.leavesmc.leaves.util.HopperCounter.forWool(level, target);
+                 if (counter != null) {
+                     boolean counted = entity.countContents(level, counter);
++                    entity.syntheticPull = false;
+                     boolean pulled = action.getAsBoolean();
+                     boolean fast = org.leavesmc.leaves.LeavesConfig.modify.hopperCounter.unlimitedSpeed;
+                     // A veto can return true without moving items: stop unless there was real progress.
+@@ -202,6 +203,7 @@ public class HopperBlockEntity extends RandomizableContainerBlockEntity implemen
+                             || org.leavesmc.leaves.util.HopperCounter.forWool(level, target) != counter
+                             || !entity.countContents(level, counter)) break;
+                         counted = true;
++                        if (entity.syntheticPull) break; // A plugin replacement leaves the source available next tick.
+                         pulled = suckInItems(level, entity);
+                     }
+                     if (counted || pulled) {
+@@ -307,7 +309,41 @@ public class HopperBlockEntity extends RandomizableContainerBlockEntity implemen
+         return false;
+     }
+ 
++    // Leaves - only the unlimited wool counter needs to distinguish plugin output from actual extraction.
++    private boolean syntheticPull;
++
++    private static boolean pullWholeStack(final Level level, final Hopper hopper, final Container source, final ItemStack original, final int slot) {
++        final ItemStack snapshot = original.copy();
++        final ItemStack offered = skipPullModeEventFire ? snapshot : callPullMoveEvent(hopper, source, snapshot.copy());
++        // Never roll back or extract a slot another plugin changed in the callback.
++        if (offered == null || offered.isEmpty() || !ItemStack.matches(snapshot, source.getItem(slot))
++            || source instanceof BlockEntity block && block.isRemoved()
++            || hopper instanceof BlockEntity target && target.isRemoved()
++            || hopper instanceof net.minecraft.world.entity.Entity entity && entity.isRemoved()) {
++            return true;
++        }
++
++        // InventoryMoveItemEvent: a different event item does not consume the original.
++        final boolean replacement = !ItemStack.matches(offered, snapshot);
++        final ItemStack transfer = replacement ? offered : source.removeItem(slot, snapshot.getCount());
++        if (transfer.isEmpty()) return false;
++        final int count = transfer.getCount();
++        final ItemStack remainder = addItem(source, hopper, transfer, null);
++        if (replacement) {
++            if (hopper instanceof HopperBlockEntity block) block.syntheticPull = true;
++        } else {
++            if (!remainder.isEmpty()) source.setItem(slot, remainder);
++            source.setChanged();
++        }
++        if (remainder.getCount() < count) return true;
++        if (level.paperConfig().hopper.cooldownWhenFull) applyCooldown(hopper);
++        return false;
++    }
++
+     private static boolean hopperPull(final Level level, final Hopper hopper, final Container container, ItemStack origItemStack, final int i) {
++        if (org.leavesmc.leaves.LeavesConfig.fix.vanillaHopper && origItemStack.getCount() <= level.paperConfig().hopper.amount) {
++            return pullWholeStack(level, hopper, container, origItemStack, i);
++        }
+         ItemStack movedItem = origItemStack;
+         final int originalItemCount = origItemStack.getCount();
+         final int movedItemCount = Math.min(level.paperConfig().hopper.amount, originalItemCount);
