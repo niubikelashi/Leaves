@@ -157,6 +157,7 @@ public class BotLifecycleProbe extends JavaPlugin implements Listener {
         }
     }
     private final java.util.Queue<String> reportReplies = new java.util.concurrent.ConcurrentLinkedQueue<>();
+    private final java.util.Queue<String> reportLinks = new java.util.concurrent.ConcurrentLinkedQueue<>();
     private Player online(String name) {
         var server = MinecraftServer.getServer();
         var profile = new GameProfile(UUID.randomUUID(), name);
@@ -167,6 +168,12 @@ public class BotLifecycleProbe extends JavaPlugin implements Listener {
                     String message = chat.content().getString();
                     if (message.startsWith("Successfully generated report url for ")) {
                         reportReplies.add(Bukkit.isPrimaryThread() + ":" + message);
+                        chat.content().visitWithoutResult((style, text) -> {
+                            if (style.getClickEvent() instanceof net.minecraft.network.chat.ClickEvent.OpenUrl link) {
+                                reportLinks.add(link.uri().toString());
+                            }
+                            return java.util.Optional.empty();
+                        }, net.minecraft.network.chat.Style.EMPTY);
                     } else {
                         replies.add(message);
                     }
@@ -222,6 +229,10 @@ public class BotLifecycleProbe extends JavaPlugin implements Listener {
             actor.setOp(true);
             var repository = MinecraftServer.getServer().getPackRepository();
             var selected = repository.getSelectedPacks();
+            var enabled = java.util.List.copyOf(selected);
+            var available = java.util.List.copyOf(repository.getAvailablePacks());
+            var flags = MinecraftServer.getServer().getWorldData().enabledFeatures();
+            long alternatives = available.stream().filter(pack -> !enabled.contains(pack) && pack.getRequestedFeatures().isSubsetOf(flags)).count();
             Bukkit.dispatchCommand(actor, "leaves report bug-report");
             Bukkit.dispatchCommand(actor, "leaves report not-vanilla");
             Bukkit.dispatchCommand(actor, "bot create Operator");
@@ -230,7 +241,17 @@ public class BotLifecycleProbe extends JavaPlugin implements Listener {
                 for (String type : java.util.List.of("bug-report", "not-vanilla")) {
                     check("reportMain_" + type, reportReplies.stream().anyMatch(reply -> reply.startsWith("true:Successfully generated report url for " + type + ",")));
                 }
-                check("reportReadOnly", selected == repository.getSelectedPacks());
+                check("reportReadOnly", selected == repository.getSelectedPacks() && enabled.equals(java.util.List.copyOf(repository.getSelectedPacks()))
+                    && available.equals(java.util.List.copyOf(repository.getAvailablePacks())));
+                String base = "https://github.com/LeavesMC/Leaves/issues/new?template=";
+                String version = "&leaves-version=" + java.net.URLEncoder.encode(Bukkit.getVersionMessage(), java.nio.charset.StandardCharsets.UTF_8);
+                check("reportVersionOnly", reportLinks.size() == 2 && reportLinks.contains(base + "2-not-vanilla.yml" + version));
+                String prefix = base + "1-bug-report.yml" + version + "&plugin-list=";
+                String payload = reportLinks.stream().filter(url -> url.startsWith(prefix)).map(url -> url.substring(prefix.length())).findFirst().orElse("");
+                String decoded = java.net.URLDecoder.decode(payload, java.nio.charset.StandardCharsets.UTF_8);
+                check("reportEncoded", !payload.contains("&") && !payload.contains("#") && decoded.startsWith("Server Plugins (") && decoded.contains(getName()));
+                check("reportCounts_" + enabled.size() + "_" + alternatives, decoded.contains("There are " + enabled.size() + " data pack(s) enabled:")
+                    && decoded.contains(alternatives == 0 ? "There are no more data packs available" : "There are " + alternatives + " data pack(s) available:"));
                 check("op", present("Operator"));
                 actor.setOp(false);
                 grants.setPermission(ROOT, true);
