@@ -1,0 +1,22 @@
+package org.leavesmc.leaves.entity.bot.actions;
+
+import org.leavesmc.leaves.bot.agent.actions.*;
+import org.leavesmc.leaves.entity.bot.action.*;
+
+public class CraftUseItemOffhandAction extends CraftTimerBotAction<UseItemOffhandAction, ServerUseItemOffhandAction> implements UseItemOffhandAction {
+
+    public CraftUseItemOffhandAction(ServerUseItemOffhandAction serverAction) {
+        super(serverAction, CraftUseItemOffhandAction::new);
+    }
+
+    @Override
+    public int getUseTickTimeout() {
+        return serverAction.getUseTick();
+    }
+
+    @Override
+    public CraftUseItemOffhandAction setUseTickTimeout(int useTick) {
+        serverAction.setUseTick(useTick);
+        return this;
+    }
+}
