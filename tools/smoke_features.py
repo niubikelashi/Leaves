@@ -35,7 +35,7 @@ def install_probe(work: Path, name: str) -> None:
 
 
 def run_case(jar: Path, case: str) -> None:
-    if case not in ('wire', 'bot', 'bottab', 'resident', 'lifecycle', 'storage', 'archive', 'gameplay', 'events', 'protocol', 'modhooks', 'replay', 'renewables', 'interactions', 'hopper', 'motion', 'portal', 'redstone', 'mobility', 'compatibility', 'rules'):
+    if case not in ('wire', 'bot', 'bottab', 'botdamage', 'resident', 'lifecycle', 'storage', 'archive', 'gameplay', 'events', 'protocol', 'modhooks', 'replay', 'renewables', 'interactions', 'hopper', 'motion', 'portal', 'redstone', 'mobility', 'compatibility', 'rules'):
         raise ValueError(case)
     work = Path(tempfile.mkdtemp(prefix='leaves-' + case + '-', dir=BASE)).resolve()
     print(work, hashlib.sha256(jar.read_bytes()).hexdigest(), flush=True)
@@ -47,7 +47,7 @@ def run_case(jar: Path, case: str) -> None:
     java = [JAVA / 'java', '-Xms512M', '-Xmx2G', '-Dterminal.jline=false', '-Dterminal.ansi=false',
             '-Dhttps.proxyHost=127.0.0.1', '-Dhttps.proxyPort=1', '-Dstdout.encoding=UTF-8']
     subprocess.run([*java, '-Dpaperclip.patchonly=true', '-jar', 'server.jar'], cwd=work, check=True, timeout=120)
-    install_probe(work, {'bottab': 'BotTabProbe', 'compatibility': 'CompatibilityProbe', 'mobility': 'MobilityProbe', 'rules': 'RulesProbe', 'redstone': 'RedstoneProbe', 'portal': 'PortalProbe', 'motion': 'MotionProbe', 'hopper': 'HopperProbe', 'interactions': 'InteractionsProbe', 'renewables': 'RenewablesProbe', 'replay': 'ReplayProbe', 'modhooks': 'ModHooksProbe', 'protocol': 'ProtocolProbe', 'events': 'EventProbe', 'gameplay': 'GameplayProbe', 'wire': 'WireProbe', 'lifecycle': 'BotLifecycleProbe', 'storage': 'BotStorageProbe'}.get(case, 'BotProbe'))
+    install_probe(work, {'botdamage': 'BotDamageProbe', 'bottab': 'BotTabProbe', 'compatibility': 'CompatibilityProbe', 'mobility': 'MobilityProbe', 'rules': 'RulesProbe', 'redstone': 'RedstoneProbe', 'portal': 'PortalProbe', 'motion': 'MotionProbe', 'hopper': 'HopperProbe', 'interactions': 'InteractionsProbe', 'renewables': 'RenewablesProbe', 'replay': 'ReplayProbe', 'modhooks': 'ModHooksProbe', 'protocol': 'ProtocolProbe', 'events': 'EventProbe', 'gameplay': 'GameplayProbe', 'wire': 'WireProbe', 'lifecycle': 'BotLifecycleProbe', 'storage': 'BotStorageProbe'}.get(case, 'BotProbe'))
     if case == 'compatibility':
         cache = work / 'cache/leaves/26.4.1/lang'
         cache.mkdir(parents=True)
@@ -136,8 +136,8 @@ def run_server(work, java, phase):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('case', choices=['wire', 'bot', 'bottab', 'resident', 'lifecycle', 'storage', 'archive', 'gameplay', 'events', 'protocol', 'modhooks', 'replay', 'renewables', 'interactions', 'hopper', 'motion', 'portal', 'redstone', 'mobility', 'compatibility', 'rules', 'all'])
+    parser.add_argument('case', choices=['wire', 'bot', 'bottab', 'botdamage', 'resident', 'lifecycle', 'storage', 'archive', 'gameplay', 'events', 'protocol', 'modhooks', 'replay', 'renewables', 'interactions', 'hopper', 'motion', 'portal', 'redstone', 'mobility', 'compatibility', 'rules', 'all'])
     parser.add_argument('--jar', type=Path, default=SERVER / 'build/libs/leaves-leavesclip-26.4.1-R0.1-SNAPSHOT.jar')
     args = parser.parse_args()
-    for case in (('wire', 'bot', 'bottab', 'resident', 'lifecycle', 'storage', 'archive', 'gameplay', 'events', 'protocol', 'modhooks', 'replay', 'renewables', 'interactions', 'hopper', 'motion', 'portal', 'redstone', 'mobility', 'compatibility', 'rules') if args.case == 'all' else (args.case,)):
+    for case in (('wire', 'bot', 'bottab', 'botdamage', 'resident', 'lifecycle', 'storage', 'archive', 'gameplay', 'events', 'protocol', 'modhooks', 'replay', 'renewables', 'interactions', 'hopper', 'motion', 'portal', 'redstone', 'mobility', 'compatibility', 'rules') if args.case == 'all' else (args.case,)):
         run_case(args.jar, case)
