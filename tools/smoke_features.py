@@ -64,6 +64,20 @@ def run_case(jar: Path, case: str) -> None:
             run_server(work, java, phase + str(int(resident)))
             assert ('      enable: ' + str(enabled).lower()) in config.read_text(encoding='utf-8')
             assert not list((work / 'world/players/data').glob('*.dat'))
+    elif case == 'replay':
+        import json
+        import zlib
+        run_server(work, java, '')
+        for name in ('Camera02', 'Camera03'):
+            with zipfile.ZipFile(work / 'replay' / (name + '.mcpr')) as archive:
+                assert archive.testzip() is None
+                data = archive.read('recording.tmcpr')
+                assert data and zlib.crc32(data) == int(archive.read('recording.tmcpr.crc32'))
+                assert json.loads(archive.read('metaData.json'))['fileFormat'] == 'MCPR'
+        assert not list((work / 'replay').glob('*.part'))
+        for folder, pattern in [('data', '*.dat'), ('stats', '*.json'), ('advancements', '*.json')]:
+            assert not list((work / 'world/players' / folder).glob(pattern))
+        print('PROBE_OK async remove and shutdown archive checks, no player saves')
     else:
         run_server(work, java, '')
 
