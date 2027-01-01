@@ -17,7 +17,7 @@ public class BotLoadCommand implements LeavesSubcommand {
     @Override
     public void execute(CommandSender sender, String subCommand, String[] args) {
         if (args.length < 1) {
-            sender.sendMessage(text("Use /bot load <name> to save a fakeplayer", NamedTextColor.RED));
+            sender.sendMessage(text("Use /bot load <name> to load a fakeplayer", NamedTextColor.RED));
             return;
         }
 
