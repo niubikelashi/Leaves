@@ -1,0 +1,119 @@
+import com.mojang.authlib.GameProfile;
+import io.netty.channel.ChannelFutureListener;
+import io.netty.channel.embedded.EmbeddedChannel;
+import java.util.*;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.common.*;
+import net.minecraft.server.level.*;
+import net.minecraft.server.network.*;
+import org.bukkit.Bukkit;
+import org.bukkit.command.*;
+import org.bukkit.craftbukkit.CraftWorld;
+import org.bukkit.plugin.java.JavaPlugin;
+import org.leavesmc.leaves.bot.ServerBotPacketListenerImpl.BotConnection;
+
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.entity.EntityPotionEffectEvent;
+import org.bukkit.event.block.*;
+import net.minecraft.world.effect.*;
+import net.minecraft.world.phys.*;
+import net.minecraft.world.item.*;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.core.*;
+
+public final class StabilityProbe extends JavaPlugin implements org.bukkit.event.Listener {
+    private boolean failed;
+    private void check(boolean ok, String what) {
+        if (!ok) failed = true;
+        getLogger().info((ok ? "PROBE_OK " : "PROBE_FAIL ") + what);
+    }
+    private static final class Link extends BotConnection {
+        Link(EmbeddedChannel pipe) {
+            channel = pipe;
+            address = new java.net.InetSocketAddress("127.0.0.1", 12345);
+        }
+        @Override public <T extends net.minecraft.network.PacketListener> void setupInboundProtocol(net.minecraft.network.ProtocolInfo<T> info, T listener) {}
+        @Override public void setupOutboundProtocol(net.minecraft.network.ProtocolInfo<?> protocol) {}
+        @Override public void send(Packet<?> packet, ChannelFutureListener listener, boolean flush) {
+        }
+    }
+    private ServerPlayer player;
+    private boolean cancel;
+    private int expired, places, breaks, drops;
+    @EventHandler public void effect(EntityPotionEffectEvent event) {
+        if (player == null || event.getEntity() != player.getBukkitEntity() || event.getCause() != EntityPotionEffectEvent.Cause.EXPIRATION) return;
+        expired++;
+        if (expired == 1) {
+            player.addEffect(new MobEffectInstance(MobEffects.REGENERATION, 100), null, EntityPotionEffectEvent.Cause.FOOD);
+            check(!player.hasEffect(MobEffects.REGENERATION), "non-plugin effect deferred during iteration");
+        }
+    }
+    @EventHandler public void place(BlockPlaceEvent e) {
+        if (e.getPlayer() == player.getBukkitEntity()) { places++; e.setCancelled(cancel); }
+    }
+    @EventHandler public void destroy(BlockBreakEvent e) {
+        if (e.getPlayer() == player.getBukkitEntity()) { breaks++; e.setCancelled(cancel); }
+    }
+    @EventHandler public void drop(BlockDropItemEvent e) {
+        if (e.getPlayer() == player.getBukkitEntity()) drops += e.getItems().size();
+    }
+    private void test(ServerLevel level) throws Exception {
+        var api = player.getBukkitEntity();
+        api.setGameMode(org.bukkit.GameMode.SURVIVAL);
+        var v = new Vec3(0.125, 0, 0);
+        player.setDeltaMovement(v);
+        player.setDeltaMovement(Double.NaN, 0, 0);
+        check(player.getDeltaMovement().equals(v), "reject NaN motion");
+        player.addDeltaMovement(0, Double.POSITIVE_INFINITY, 0);
+        check(player.getDeltaMovement().equals(v), "reject infinite impulse");
+        player.setDeltaMovement(Vec3.ZERO);
+        player.addEffect(new MobEffectInstance(MobEffects.SPEED, 1));
+        player.addEffect(new MobEffectInstance(MobEffects.JUMP_BOOST, 1));
+        var tick = net.minecraft.world.entity.LivingEntity.class.getDeclaredMethod("tickEffects");
+        tick.setAccessible(true);
+        tick.invoke(player);
+        check(expired == 2 && !player.hasEffect(MobEffects.SPEED) && !player.hasEffect(MobEffects.JUMP_BOOST)
+            && player.hasEffect(MobEffects.REGENERATION), "queue drained after both expirations=" + expired);
+        var base = new BlockPos(6,124,4);
+        level.setBlockAndUpdate(base, net.minecraft.world.level.block.Blocks.STONE.defaultBlockState());
+        var block = api.getWorld().getBlockAt(6,125,4);
+        var hit = new BlockHitResult(new Vec3(6.5,125,4.5), Direction.UP, base, false);
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.DIRT, 2));
+        for (boolean veto : new boolean[]{true,false}) {
+            cancel = veto;
+            player.gameMode.useItemOn(player, level, player.getMainHandItem(), InteractionHand.MAIN_HAND, hit);
+            check(places == (veto ? 1 : 2) && block.getType() == (veto ? org.bukkit.Material.AIR : org.bukkit.Material.DIRT)
+                && player.getMainHandItem().getCount() == (veto ? 2 : 1), "place veto="+veto+" events="+places+" block="+block.getType()+" count="+player.getMainHandItem().getCount());
+        }
+        for (boolean veto : new boolean[]{true,false}) {
+            cancel = veto;
+            api.breakBlock(block);
+            int items = api.getWorld().getNearbyEntities(block.getLocation(),2,2,2).stream()
+                .filter(e -> e instanceof org.bukkit.entity.Item).map(e -> ((org.bukkit.entity.Item)e).getItemStack())
+                .filter(i -> i.getType()==org.bukkit.Material.DIRT).mapToInt(i -> i.getAmount()).sum();
+            check(breaks == (veto ? 1 : 2) && block.getType() == (veto ? org.bukkit.Material.DIRT : org.bukkit.Material.AIR)
+                && items == (veto ? 0 : 1) && drops == items && player.getMainHandItem().getCount()==1,
+                "break veto="+veto+" events="+breaks+" dirt="+items+" drops="+drops);
+        }
+    }
+    @Override public boolean onCommand(CommandSender sender, Command cmd, String label, String[] args) {
+        var level = ((CraftWorld) Bukkit.getWorlds().getFirst()).getHandle();
+        var profile = new GameProfile(UUID.randomUUID(), "StableProbe");
+        var pipe = new EmbeddedChannel();
+        var list = level.getServer().getPlayerList();
+        try {
+            player = new ServerPlayer(level.getServer(), level, profile, ClientInformation.createDefault());
+            player.setPos(4,125,4);
+            list.placeNewPlayer(new Link(pipe), player, CommonListenerCookie.createInitial(profile,false));
+            Bukkit.getPluginManager().registerEvents(this,this);
+            test(level);
+        } catch (Throwable t) { t.printStackTrace(); failed = true; }
+        finally {
+            org.bukkit.event.HandlerList.unregisterAll((org.bukkit.event.Listener)this);
+            if (list.getPlayer(profile.id()) != null) list.remove(player);
+            pipe.finishAndReleaseAll();
+        }
+        getLogger().info("PROBE_FINISH " + (failed ? "FAIL" : "PASS"));
+        return true;
+    }
+}
