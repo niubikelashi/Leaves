@@ -17,34 +17,28 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.ChestType;
 import org.apache.commons.lang3.tuple.ImmutablePair;
-import org.apache.commons.lang3.tuple.MutablePair;
 import org.apache.commons.lang3.tuple.Pair;
 import org.bukkit.Bukkit;
 import org.jetbrains.annotations.Contract;
 import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
 import org.leavesmc.leaves.LeavesConfig;
-import org.leavesmc.leaves.LeavesLogger;
-import org.leavesmc.leaves.plugin.MinecraftInternalPlugin;
 import org.leavesmc.leaves.protocol.core.LeavesCustomPayload;
 import org.leavesmc.leaves.protocol.core.LeavesProtocol;
 import org.leavesmc.leaves.protocol.core.ProtocolHandler;
 import org.leavesmc.leaves.protocol.core.ProtocolUtils;
+import org.leavesmc.leaves.bot.ServerBot;
+import org.leavesmc.leaves.util.TagFactory;
 import org.leavesmc.leaves.util.TagUtil;
 
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.locks.ReentrantLock;
 
 @LeavesProtocol.Register(namespace = "pca")
 public class PcaSyncProtocol implements LeavesProtocol {
 
     public static final String PROTOCOL_ID = "pca";
-
-    public static final ReentrantLock lock = new ReentrantLock(true);
-    public static final ReentrantLock pairLock = new ReentrantLock(true);
 
     // send
     private static final Identifier ENABLE_PCA_SYNC_PROTOCOL = id("enable_pca_sync_protocol");
@@ -54,8 +48,10 @@ public class PcaSyncProtocol implements LeavesProtocol {
     private static final Map<ServerPlayer, Pair<Identifier, Entity>> playerWatchEntity = new HashMap<>();
     private static final Map<Pair<Identifier, BlockPos>, Set<ServerPlayer>> blockPosWatchPlayerSet = new HashMap<>();
     private static final Map<Pair<Identifier, Entity>, Set<ServerPlayer>> entityWatchPlayerSet = new HashMap<>();
-    private static final MutablePair<Identifier, Entity> IdentifierEntityPair = new MutablePair<>();
-    private static final MutablePair<Identifier, BlockPos> IdentifierBlockPosPair = new MutablePair<>();
+    // Network dispatch, world mutations and protocol ticks all run on the server thread.
+    // Coalesce changes until tick end: never serialize containers inside a transfer callback.
+    private static final Set<Entity> dirtyEntities = new HashSet<>();
+    private static final Set<BlockEntity> dirtyBlocks = new HashSet<>();
 
     @Contract("_ -> new")
     public static Identifier id(String path) {
@@ -81,91 +77,48 @@ public class PcaSyncProtocol implements LeavesProtocol {
 
     @ProtocolHandler.PayloadReceiver(payload = SyncBlockEntityPayload.class)
     private static void syncBlockEntityHandler(ServerPlayer player, SyncBlockEntityPayload payload) {
-        BlockPos pos = payload.pos;
+        clearPlayerWatchData(player);
         ServerLevel world = player.level();
-
-        Bukkit.getGlobalRegionScheduler().run(MinecraftInternalPlugin.INSTANCE, (task) -> {
-            BlockState blockState = world.getBlockState(pos);
-            clearPlayerWatchData(player);
-
-            BlockEntity blockEntityAdj = null;
-            if (blockState.getBlock() instanceof ChestBlock) {
-                if (blockState.getValue(ChestBlock.TYPE) != ChestType.SINGLE) {
-                    BlockPos posAdj = pos.relative(ChestBlock.getConnectedDirection(blockState));
-                    // The method in World now checks that the caller is from the same thread...
-                    blockEntityAdj = world.getChunk(posAdj).getBlockEntity(posAdj);
-                }
+        BlockPos pos = payload.pos();
+        if (!world.isLoaded(pos) || world.getBlockEntity(pos) == null) return;
+        var key = ImmutablePair.of(world.dimension().identifier(), pos);
+        playerWatchBlockPos.put(player, key);
+        blockPosWatchPlayerSet.computeIfAbsent(key, ignored -> new HashSet<>()).add(player);
+        BlockState state = world.getBlockState(pos);
+        if (state.getBlock() instanceof ChestBlock && state.getValue(ChestBlock.TYPE) != ChestType.SINGLE) {
+            BlockPos other = pos.relative(ChestBlock.getConnectedDirection(state));
+            if (world.isLoaded(other) && world.getBlockEntity(other) instanceof net.minecraft.world.level.block.entity.ChestBlockEntity chest) {
+                updateBlockEntity(player, chest);
             }
-
-            if (blockEntityAdj != null) {
-                updateBlockEntity(player, blockEntityAdj);
-            }
-
-            // The method in World now checks that the caller is from the same thread...
-            BlockEntity blockEntity = world.getChunk(pos).getBlockEntity(pos);
-            if (blockEntity != null) {
-                updateBlockEntity(player, blockEntity);
-            }
-
-            Pair<Identifier, BlockPos> pair = new ImmutablePair<>(player.level().dimension().identifier(), pos);
-            lock.lock();
-            playerWatchBlockPos.put(player, pair);
-            if (!blockPosWatchPlayerSet.containsKey(pair)) {
-                blockPosWatchPlayerSet.put(pair, new HashSet<>());
-            }
-            blockPosWatchPlayerSet.get(pair).add(player);
-            lock.unlock();
-        });
+        }
+        BlockEntity target = world.getBlockEntity(pos);
+        if (target != null) updateBlockEntity(player, target);
     }
 
     @ProtocolHandler.PayloadReceiver(payload = SyncEntityPayload.class)
     private static void syncEntityHandler(ServerPlayer player, SyncEntityPayload payload) {
-        MinecraftServer server = MinecraftServer.getServer();
-        int entityId = payload.entityId;
-        ServerLevel world = player.level();
+        clearPlayerWatchData(player);
+        Entity entity = player.level().getEntity(payload.entityId());
+        if (entity == null || !mayWatch(player, entity)) return;
+        var key = ImmutablePair.of(entity.level().dimension().identifier(), entity);
+        playerWatchEntity.put(player, key);
+        entityWatchPlayerSet.computeIfAbsent(key, ignored -> new HashSet<>()).add(player);
+        updateEntity(player, entity);
+    }
 
-        Bukkit.getGlobalRegionScheduler().run(MinecraftInternalPlugin.INSTANCE, (task) -> {
-            Entity entity = world.getEntity(entityId);
-
-            if (entity != null) {
-                clearPlayerWatchData(player);
-
-                if (entity instanceof Player) {
-                    switch (LeavesConfig.protocol.pca.syncPlayerEntity) {
-                        case NOBODY -> {
-                            return;
-                        }
-                        // Leaves - 26.2 compat: BOT 目标随 bot 特性延期，直接拒绝（docs/deferred-26.2/REMOVED-FEATURES.md）
-                        case BOT -> {
-                            return;
-                        }
-                        case OPS -> {
-                            if (!server.getPlayerList().isOp(player.nameAndId())) {
-                                return;
-                            }
-                        }
-                        case OPS_AND_SELF -> {
-                            if (!server.getPlayerList().isOp(player.nameAndId()) && entity != player) {
-                                return;
-                            }
-                        }
-                        case EVERYONE -> {
-                        }
-                        case null -> LeavesLogger.LOGGER.warn("pcaSyncPlayerEntity wtf???");
-                    }
-                }
-                updateEntity(player, entity);
-
-                Pair<Identifier, Entity> pair = new ImmutablePair<>(entity.level().dimension().identifier(), entity);
-                lock.lock();
-                playerWatchEntity.put(player, pair);
-                if (!entityWatchPlayerSet.containsKey(pair)) {
-                    entityWatchPlayerSet.put(pair, new HashSet<>());
-                }
-                entityWatchPlayerSet.get(pair).add(player);
-                lock.unlock();
-            }
-        });
+    private static boolean mayWatch(ServerPlayer player, Entity entity) {
+        if (!LeavesConfig.protocol.pca.enable || player.level() != entity.level() || entity.isRemoved()
+            || !player.getBukkitEntity().canSee(entity.getBukkitEntity())) return false;
+        if (!(entity instanceof Player)) return true;
+        if (entity instanceof ServerBot bot && !org.leavesmc.leaves.bot.BotInventoryContainer.canOpen(player, bot)) return false;
+        return switch (LeavesConfig.protocol.pca.syncPlayerEntity) {
+            case null -> false;
+            case NOBODY -> false;
+            case BOT -> entity instanceof ServerBot;
+            case OPS -> MinecraftServer.getServer().getPlayerList().isOp(player.nameAndId());
+            case OPS_AND_SELF -> entity == player || MinecraftServer.getServer().getPlayerList().isOp(player.nameAndId());
+            case EVERYONE -> true;
+        };
     }
 
     public static void onConfigModify(boolean enable) {
@@ -178,8 +131,6 @@ public class PcaSyncProtocol implements LeavesProtocol {
 
     public static void enablePcaSyncProtocol(@NotNull ServerPlayer player) {
         ProtocolUtils.sendEmptyPacket(player, ENABLE_PCA_SYNC_PROTOCOL);
-        lock.lock();
-        lock.unlock();
     }
 
     public static void disablePcaSyncProtocol(@NotNull ServerPlayer player) {
@@ -187,102 +138,89 @@ public class PcaSyncProtocol implements LeavesProtocol {
     }
 
     public static void updateEntity(@NotNull ServerPlayer player, @NotNull Entity entity) {
-        CompoundTag nbt = TagUtil.saveEntity(entity);
+        if (!mayWatch(player, entity)) return;
+        CompoundTag nbt;
+        if (entity instanceof Player target) {
+            // Players are not saved as normal entities. Never expose full player or plugin data.
+            var output = TagFactory.output();
+            target.getInventory().save(output.list("Inventory", net.minecraft.world.ItemStackWithSlot.CODEC));
+            output.putInt("SelectedItemSlot", target.getInventory().getSelectedSlot());
+            nbt = output.buildResult();
+        } else {
+            nbt = TagUtil.saveEntity(entity);
+        }
         ProtocolUtils.sendPayloadPacket(player, new UpdateEntityPayload(entity.level().dimension().identifier(), entity.getId(), nbt));
     }
 
     public static void updateBlockEntity(@NotNull ServerPlayer player, @NotNull BlockEntity blockEntity) {
         Level world = blockEntity.getLevel();
 
-        if (world == null) {
+        if (!LeavesConfig.protocol.pca.enable || world != player.level() || blockEntity.isRemoved()) {
             return;
         }
 
         ProtocolUtils.sendPayloadPacket(player, new UpdateBlockEntityPayload(world.dimension().identifier(), blockEntity.getBlockPos(), blockEntity.saveWithoutMetadata(world.registryAccess())));
     }
 
-    private static MutablePair<Identifier, Entity> getIdentifierEntityPair(Identifier Identifier, Entity entity) {
-        pairLock.lock();
-        IdentifierEntityPair.setLeft(Identifier);
-        IdentifierEntityPair.setRight(entity);
-        pairLock.unlock();
-        return IdentifierEntityPair;
-    }
-
-    private static MutablePair<Identifier, BlockPos> getIdentifierBlockPosPair(Identifier Identifier, BlockPos pos) {
-        pairLock.lock();
-        IdentifierBlockPosPair.setLeft(Identifier);
-        IdentifierBlockPosPair.setRight(pos);
-        pairLock.unlock();
-        return IdentifierBlockPosPair;
-    }
-
-    private static @Nullable Set<ServerPlayer> getWatchPlayerList(@NotNull Entity entity) {
-        return entityWatchPlayerSet.get(getIdentifierEntityPair(entity.level().dimension().identifier(), entity));
-    }
-
-    private static @Nullable Set<ServerPlayer> getWatchPlayerList(@NotNull Level world, @NotNull BlockPos blockPos) {
-        return blockPosWatchPlayerSet.get(getIdentifierBlockPosPair(world.dimension().identifier(), blockPos));
-    }
-
     public static boolean syncEntityToClient(@NotNull Entity entity) {
-        if (entity.level().isClientSide()) {
-            return false;
-        }
-        lock.lock();
-        Set<ServerPlayer> playerList = getWatchPlayerList(entity);
-        boolean ret = false;
-        if (playerList != null) {
-            for (ServerPlayer player : playerList) {
-                updateEntity(player, entity);
-                ret = true;
-            }
-        }
-        lock.unlock();
-        return ret;
+        if (!LeavesConfig.protocol.pca.enable || !Bukkit.isPrimaryThread() || entityWatchPlayerSet.isEmpty()) return false;
+        if (!entityWatchPlayerSet.containsKey(ImmutablePair.of(entity.level().dimension().identifier(), entity))) return false;
+        dirtyEntities.add(entity);
+        return true;
     }
 
     public static boolean syncBlockEntityToClient(@NotNull BlockEntity blockEntity) {
-        boolean ret = false;
         Level world = blockEntity.getLevel();
-        BlockPos pos = blockEntity.getBlockPos();
-        if (world != null) {
-            if (world.isClientSide()) {
-                return false;
-            }
-            BlockState blockState = world.getBlockState(pos);
-            lock.lock();
-            Set<ServerPlayer> playerList = getWatchPlayerList(world, blockEntity.getBlockPos());
+        return world != null && changed(world, blockEntity.getBlockPos(), blockEntity.getBlockState());
+    }
 
-            Set<ServerPlayer> playerListAdj = null;
+    public static boolean changed(Level world, BlockPos pos, BlockState state) {
+        if (!LeavesConfig.protocol.pca.enable || !Bukkit.isPrimaryThread() || blockPosWatchPlayerSet.isEmpty()) return false;
+        Identifier dimension = world.dimension().identifier();
+        if (!blockPosWatchPlayerSet.containsKey(ImmutablePair.of(dimension, pos))
+            && !(state.getBlock() instanceof ChestBlock && state.getValue(ChestBlock.TYPE) != ChestType.SINGLE
+            && blockPosWatchPlayerSet.containsKey(ImmutablePair.of(dimension, pos.relative(ChestBlock.getConnectedDirection(state)))))) return false;
+        if (!world.isLoaded(pos)) return false;
+        BlockEntity target = world.getBlockEntity(pos);
+        if (target == null) return false;
+        dirtyBlocks.add(target);
+        return true;
+    }
 
-            if (blockState.getBlock() instanceof ChestBlock) {
-                if (blockState.getValue(ChestBlock.TYPE) != ChestType.SINGLE) {
-                    BlockPos posAdj = pos.relative(ChestBlock.getConnectedDirection(blockState));
-                    playerListAdj = getWatchPlayerList(world, posAdj);
+    @ProtocolHandler.Ticker
+    public static void flush() {
+        if (!playerWatchEntity.isEmpty()) {
+            for (ServerPlayer viewer : Set.copyOf(playerWatchEntity.keySet())) {
+                var key = playerWatchEntity.get(viewer);
+                if (key == null) continue;
+                Entity target = key.getRight();
+                if (!mayWatch(viewer, target) || !viewer.level().dimension().identifier().equals(key.getLeft())) {
+                    clearPlayerWatchEntity(viewer);
+                } else if (dirtyEntities.contains(target)) {
+                    updateEntity(viewer, target);
                 }
             }
-            if (playerListAdj != null) {
-                if (playerList == null) {
-                    playerList = playerListAdj;
-                } else {
-                    playerList.addAll(playerListAdj);
-                }
-            }
-
-            if (playerList != null) {
-                for (ServerPlayer player : playerList) {
-                    updateBlockEntity(player, blockEntity);
-                    ret = true;
-                }
-            }
-            lock.unlock();
         }
-        return ret;
+        dirtyEntities.clear();
+        if (dirtyBlocks.isEmpty()) return;
+        var pending = Set.copyOf(dirtyBlocks);
+        dirtyBlocks.clear();
+        for (BlockEntity target : pending) {
+            Level world = target.getLevel();
+            if (world == null || target.isRemoved()) continue;
+            Identifier dimension = world.dimension().identifier();
+            BlockPos pos = target.getBlockPos();
+            BlockState state = target.getBlockState();
+            Set<ServerPlayer> viewers = new HashSet<>(blockPosWatchPlayerSet.getOrDefault(ImmutablePair.of(dimension, pos), Set.of()));
+            if (state.getBlock() instanceof ChestBlock && state.getValue(ChestBlock.TYPE) != ChestType.SINGLE) {
+                BlockPos other = pos.relative(ChestBlock.getConnectedDirection(state));
+                viewers.addAll(blockPosWatchPlayerSet.getOrDefault(ImmutablePair.of(dimension, other), Set.of()));
+            }
+            for (ServerPlayer viewer : viewers) updateBlockEntity(viewer, target);
+        }
     }
 
     private static void clearPlayerWatchEntity(ServerPlayer player) {
-        lock.lock();
         Pair<Identifier, Entity> pair = playerWatchEntity.get(player);
         if (pair != null) {
             Set<ServerPlayer> playerSet = entityWatchPlayerSet.get(pair);
@@ -292,11 +230,9 @@ public class PcaSyncProtocol implements LeavesProtocol {
             }
             playerWatchEntity.remove(player);
         }
-        lock.unlock();
     }
 
     private static void clearPlayerWatchBlock(ServerPlayer player) {
-        lock.lock();
         Pair<Identifier, BlockPos> pair = playerWatchBlockPos.get(player);
         if (pair != null) {
             Set<ServerPlayer> playerSet = blockPosWatchPlayerSet.get(pair);
@@ -306,16 +242,15 @@ public class PcaSyncProtocol implements LeavesProtocol {
             }
             playerWatchBlockPos.remove(player);
         }
-        lock.unlock();
     }
 
     public static void disablePcaSyncProtocolGlobal() {
-        lock.lock();
+        dirtyBlocks.clear();
+        dirtyEntities.clear();
         playerWatchBlockPos.clear();
         playerWatchEntity.clear();
         blockPosWatchPlayerSet.clear();
         entityWatchPlayerSet.clear();
-        lock.unlock();
         for (ServerPlayer player : MinecraftServer.getServer().getPlayerList().getPlayers()) {
             disablePcaSyncProtocol(player);
         }
@@ -328,6 +263,7 @@ public class PcaSyncProtocol implements LeavesProtocol {
     }
 
 
+    @ProtocolHandler.PlayerLeave
     public static void clearPlayerWatchData(ServerPlayer player) {
         PcaSyncProtocol.clearPlayerWatchBlock(player);
         PcaSyncProtocol.clearPlayerWatchEntity(player);
