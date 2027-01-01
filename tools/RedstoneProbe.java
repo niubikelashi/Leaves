@@ -1,5 +1,12 @@
 import com.mojang.authlib.GameProfile;
 import java.util.UUID;
+import io.netty.channel.ChannelFutureListener;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.server.network.*;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.context.UseOnContext;
+import net.minecraft.world.phys.*;
+import org.leavesmc.leaves.bot.ServerBotPacketListenerImpl.BotConnection;
 import net.minecraft.core.*;
 import net.minecraft.server.level.*;
 import net.minecraft.world.item.ItemStack;
@@ -108,10 +115,44 @@ public class RedstoneProbe extends JavaPlugin implements Listener {
         check(level.getBlockEntity(pos) == null && drops == 7, "barrel items=" + drops + " legacy=" + legacy);
         cfg.oldBlockRemoveBehaviour = false;
     }
+    private boolean cancelSand;
+    private int sandEvents;
+    @EventHandler public void place(BlockPlaceEvent event) {
+        if (event.getBlockPlaced().getType() == org.bukkit.Material.SAND) {
+            sandEvents++;
+            if (cancelSand) event.setCancelled(true);
+        }
+    }
+    private void sand(boolean silent, boolean cancel) {
+        var profile = new GameProfile(UUID.randomUUID(), "SandProbe");
+        var server = level.getServer();
+        var player = new ServerPlayer(server, level, profile, ClientInformation.createDefault());
+        player.connection = new ServerGamePacketListenerImpl(server, new BotConnection(), player, CommonListenerCookie.createInitial(profile, false)) {
+            @Override public void send(Packet<?> packet, ChannelFutureListener listener) {}
+        };
+        var target = p.south(3).above((silent ? 0 : 6) + (cancel ? 3 : 0));
+        var anchor = target.west();
+        level.setBlockAndUpdate(anchor, Blocks.STONE.defaultBlockState());
+        var stack = new ItemStack(Items.SAND, 2);
+        player.setItemInHand(InteractionHand.MAIN_HAND, stack);
+        var hit = new BlockHitResult(Vec3.atCenterOf(anchor).add(0.5, 0, 0), Direction.EAST, anchor, false);
+        sandEvents = 0;
+        cancelSand = cancel;
+        var result = stack.useOn(new UseOnContext(player, InteractionHand.MAIN_HAND, hit));
+        cancelSand = false;
+        String label = "sand silent=" + silent + " cancel=" + cancel;
+        check(sandEvents == 1 && result.consumesAction() != cancel && stack.getCount() == (cancel ? 2 : 1)
+            && (cancel ? level.getBlockState(target).isAir() : level.getBlockState(target).is(Blocks.SAND)),
+            label + " events=" + sandEvents + " count=" + stack.getCount() + " result=" + result);
+        boolean scheduled = level.getBlockTicks().hasScheduledTick(target, Blocks.SAND);
+        check(scheduled == (!silent && !cancel), label + " tick=" + scheduled);
+    }
     private void command() {
         LeavesConfig.modify.noBlockUpdateCommand = true;
         Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "leaves blockupdate disable");
         check(BlockUpdateCommand.isNoBlockUpdate(), "console disabled");
+        sand(true, false);
+        sand(true, true);
         physics = 0;
         level.setBlockAndUpdate(p, Blocks.STONE.defaultBlockState());
         level.neighborChanged(p, Blocks.STONE, null);
@@ -126,6 +167,8 @@ public class RedstoneProbe extends JavaPlugin implements Listener {
         check(!BlockUpdateCommand.isNoBlockUpdate(), "config gate");
         LeavesConfig.modify.noBlockUpdateCommand = true;
         Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "leaves blockupdate enable");
+        sand(false, false);
+        sand(false, true);
         physics = 0;
         level.setBlockAndUpdate(p, Blocks.AIR.defaultBlockState());
         check(!BlockUpdateCommand.isNoBlockUpdate() && physics > 0, "physics restored");
