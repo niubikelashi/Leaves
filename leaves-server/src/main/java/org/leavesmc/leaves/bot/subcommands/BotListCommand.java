@@ -35,7 +35,7 @@ public class BotListCommand implements LeavesSubcommand {
     @Override
     public void execute(CommandSender sender, String subCommand, String[] args) {
         BotList botList = BotList.INSTANCE;
-        if (args.length < 2) {
+        if (args.length == 0) {
             Map<World, List<String>> botMap = new HashMap<>();
             for (World world : Bukkit.getWorlds()) {
                 botMap.put(world, new ArrayList<>());
@@ -51,22 +51,22 @@ public class BotListCommand implements LeavesSubcommand {
                 sender.sendMessage(world.getName() + "(" + botMap.get(world).size() + "): " + formatPlayerNameList(botMap.get(world)));
             }
         } else {
-            World world = Bukkit.getWorld(args[1]);
+            World world = Bukkit.getWorld(args[0]);
 
             if (world == null) {
                 sender.sendMessage(text("Unknown world", NamedTextColor.RED));
                 return;
             }
 
-            List<String> snowBotList = new ArrayList<>();
+            List<String> worldBots = new ArrayList<>();
             for (ServerBot bot : botList.bots) {
                 Bot bukkitBot = bot.getBukkitEntity();
                 if (bukkitBot.getWorld() == world) {
-                    snowBotList.add(bukkitBot.getName());
+                    worldBots.add(bukkitBot.getName());
                 }
             }
 
-            sender.sendMessage(world.getName() + "(" + botList.bots.size() + "): " + formatPlayerNameList(snowBotList));
+            sender.sendMessage(world.getName() + "(" + worldBots.size() + "): " + formatPlayerNameList(worldBots));
         }
     }
 
