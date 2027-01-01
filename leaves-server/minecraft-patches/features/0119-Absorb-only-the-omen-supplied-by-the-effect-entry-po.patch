@@ -1,0 +1,28 @@
+From a0077928ad6ea28df6281929add5359975ed02d9 Mon Sep 17 00:00:00 2001
+From: compat-bot <compat-bot@localhost>
+Date: Fri, 1 Jan 2027 18:11:06 +0800
+Subject: [PATCH 119/122] Absorb only the omen supplied by the effect entry
+ point
+
+---
+ net/minecraft/world/entity/raid/Raid.java | 7 +++++--
+ 1 file changed, 5 insertions(+), 2 deletions(-)
+
+diff --git a/net/minecraft/world/entity/raid/Raid.java b/net/minecraft/world/entity/raid/Raid.java
+index 5876c59..1455fe3 100644
+--- a/net/minecraft/world/entity/raid/Raid.java
++++ b/net/minecraft/world/entity/raid/Raid.java
+@@ -262,8 +262,11 @@ public class Raid {
+     }
+ 
+     public boolean absorbRaidOmen(final ServerPlayer player) {
+-        MobEffectInstance effect = player.getEffect(org.leavesmc.leaves.LeavesConfig.modify.oldMC.oldRaidBehavior && player.hasEffect(MobEffects.BAD_OMEN)
+-            ? MobEffects.BAD_OMEN : MobEffects.RAID_OMEN);
++        return this.absorbRaidOmen(player, MobEffects.RAID_OMEN);
++    }
++
++    boolean absorbRaidOmen(final ServerPlayer player, final net.minecraft.core.Holder<net.minecraft.world.effect.MobEffect> omen) {
++        MobEffectInstance effect = player.getEffect(omen);
+         if (effect == null) {
+             return false;
+         }
