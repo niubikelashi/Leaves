@@ -1,0 +1,35 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: compat-bot <compat-bot@localhost>
+Date: Fri, 1 Jan 2027 14:59:30 +0800
+Subject: [PATCH] Restore negative overworld lava products through form events
+
+
+diff --git a/net/minecraft/world/level/block/LiquidBlock.java b/net/minecraft/world/level/block/LiquidBlock.java
+index cf92b87f64b3aa548cb826428e4327a96e4e445b..5bfee42c1474121476da96c683cde258b993277b 100644
+--- a/net/minecraft/world/level/block/LiquidBlock.java
++++ b/net/minecraft/world/level/block/LiquidBlock.java
+@@ -222,7 +222,9 @@ public class LiquidBlock extends Block implements BucketPickup {
+             for (Direction direction : POSSIBLE_FLOW_DIRECTIONS) {
+                 BlockPos neighbourPos = pos.relative(direction.getOpposite());
+                 if (level.getFluidState(neighbourPos).is(FluidTags.WATER)) {
+-                    Block convertToBlock = level.getFluidState(pos).isSource() ? Blocks.OBSIDIAN : Blocks.COBBLESTONE;
++                    // Leaves - preserve source obsidian and Bukkit form events
++                    boolean deep = org.leavesmc.leaves.LeavesConfig.modify.renewableDeepslate && level.dimension() == Level.OVERWORLD && pos.getY() < 0;
++                    Block convertToBlock = level.getFluidState(pos).isSource() ? Blocks.OBSIDIAN : (deep ? Blocks.COBBLED_DEEPSLATE : Blocks.COBBLESTONE);
+                     // CraftBukkit start
+                     if (org.bukkit.craftbukkit.event.CraftEventFactory.handleBlockFormEvent(level, pos, convertToBlock.defaultBlockState(), Block.UPDATE_ALL)) {
+                         this.fizz(level, pos);
+diff --git a/net/minecraft/world/level/material/LavaFluid.java b/net/minecraft/world/level/material/LavaFluid.java
+index f2b41f32134d6ff96d9e7480aa39456dd2cbb176..d925432f21c563b9a6fccf75d293dbcce10bebb3 100644
+--- a/net/minecraft/world/level/material/LavaFluid.java
++++ b/net/minecraft/world/level/material/LavaFluid.java
+@@ -204,7 +204,8 @@ public class LavaFluid extends FlowingFluid {
+             if (fluidState.is(FluidTags.WATER)) {
+                 if (state.getBlock() instanceof LiquidBlock) {
+                     // CraftBukkit start
+-                    if (!org.bukkit.craftbukkit.event.CraftEventFactory.handleBlockFormEvent(level.getMinecraftWorld(), pos, Blocks.STONE.defaultBlockState(), net.minecraft.world.level.block.Block.UPDATE_ALL)) {
++                    boolean deep = org.leavesmc.leaves.LeavesConfig.modify.renewableDeepslate && level.getMinecraftWorld().dimension() == Level.OVERWORLD && pos.getY() < 0;
++                    if (!org.bukkit.craftbukkit.event.CraftEventFactory.handleBlockFormEvent(level.getMinecraftWorld(), pos, (deep ? Blocks.DEEPSLATE : Blocks.STONE).defaultBlockState(), net.minecraft.world.level.block.Block.UPDATE_ALL)) {
+                         return;
+                     }
+                     // CraftBukkit end
