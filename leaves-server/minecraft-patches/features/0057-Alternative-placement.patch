@@ -1,0 +1,65 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves <leaves@localhost>
+Date: Fri, 1 Jan 2027 13:45:00 +0800
+Subject: [PATCH] Decode placement flags without relaxing Paper validation
+
+
+diff --git a/net/minecraft/server/network/ServerGamePacketListenerImpl.java b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
+--- a/net/minecraft/server/network/ServerGamePacketListenerImpl.java
++++ b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
+@@ -2178,7 +2178,7 @@ public class ServerGamePacketListenerImpl
+             InteractionHand hand = packet.hand();
+             ItemStack itemStack = this.player.getItemInHand(hand);
+             if (itemStack.isItemEnabled(level.enabledFeatures())) {
+-                BlockHitResult blockHit = packet.hitResult();
++                BlockHitResult blockHit = org.leavesmc.leaves.protocol.CarpetAlternativeBlockPlacement.decodeHit(packet.hitResult(), itemStack); // Leaves - decode before all Paper checks
+                 Vec3 location = blockHit.getLocation();
+                 // Paper start - improve distance check
+                 if (!location.isFinite()) {
+diff --git a/net/minecraft/world/item/BlockItem.java b/net/minecraft/world/item/BlockItem.java
+--- a/net/minecraft/world/item/BlockItem.java
++++ b/net/minecraft/world/item/BlockItem.java
+@@ -152,7 +152,7 @@ public class BlockItem extends Item {
+     }
+ 
+     protected @Nullable BlockState getPlacementState(final BlockPlaceContext context) {
+-        BlockState stateForPlacement = this.getBlock().getStateForPlacement(context);
++        BlockState stateForPlacement = org.leavesmc.leaves.protocol.CarpetAlternativeBlockPlacement.placementState(this.getBlock(), context);
+         return stateForPlacement != null && this.canPlace(context, stateForPlacement) ? stateForPlacement : null;
+     }
+ 
+diff --git a/net/minecraft/world/item/StandingAndWallBlockItem.java b/net/minecraft/world/item/StandingAndWallBlockItem.java
+--- a/net/minecraft/world/item/StandingAndWallBlockItem.java
++++ b/net/minecraft/world/item/StandingAndWallBlockItem.java
+@@ -26,14 +26,14 @@ public class StandingAndWallBlockItem extends BlockItem {
+ 
+     @Override
+     protected @Nullable BlockState getPlacementState(final BlockPlaceContext context) {
+-        BlockState wallState = this.wallBlock.getStateForPlacement(context);
++        BlockState wallState = org.leavesmc.leaves.protocol.CarpetAlternativeBlockPlacement.placementState(this.wallBlock, context);
+         BlockState stateForPlacement = null;
+         LevelReader level = context.getLevel();
+         BlockPos pos = context.getClickedPos();
+ 
+         for (Direction direction : context.getNearestLookingDirections()) {
+             if (direction != this.attachmentDirection.getOpposite()) {
+-                BlockState possibleState = direction == this.attachmentDirection ? this.getBlock().getStateForPlacement(context) : wallState;
++                BlockState possibleState = direction == this.attachmentDirection ? org.leavesmc.leaves.protocol.CarpetAlternativeBlockPlacement.placementState(this.getBlock(), context) : wallState;
+                 if (possibleState != null && this.canPlace(level, possibleState, pos)) {
+                     stateForPlacement = possibleState;
+                     break;
+diff --git a/net/minecraft/world/item/context/BlockPlaceContext.java b/net/minecraft/world/item/context/BlockPlaceContext.java
+--- a/net/minecraft/world/item/context/BlockPlaceContext.java
++++ b/net/minecraft/world/item/context/BlockPlaceContext.java
+@@ -56,6 +56,11 @@ public class BlockPlaceContext extends UseOnContext {
+         return this.replaceClicked || this.getClickedBlockState().canBeReplaced(this);
+     }
+ 
++    // Leaves - keep placement flags separate from the validated physical hit.
++    public BlockHitResult leavesPlacementHit() {
++        return this.getHitResult();
++    }
++
+     public boolean replacingClickedOnBlock() {
+         return this.replaceClicked;
+     }
