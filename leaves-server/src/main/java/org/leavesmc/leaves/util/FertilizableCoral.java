@@ -2,6 +2,7 @@ package org.leavesmc.leaves.util;
 
 import java.util.List;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderSet;
 import net.minecraft.core.particles.ParticleTypes;
@@ -19,11 +20,13 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.BonemealableBlock;
 import net.minecraft.world.level.block.BonemealSource;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.blockpredicates.BlockPredicate;
 import net.minecraft.world.level.levelgen.feature.CoralClawFeature;
 import net.minecraft.world.level.levelgen.feature.CoralTreeFeature;
 import net.minecraft.world.level.levelgen.feature.CuboidPlacement;
 import net.minecraft.world.level.levelgen.feature.SimpleBlockFeature;
 import net.minecraft.world.level.levelgen.feature.stateproviders.BlockStateProvider;
+import net.minecraft.world.level.levelgen.placement.BlockPredicateFilter;
 import net.minecraft.world.level.levelgen.placement.OffsetPlacement;
 import net.minecraft.world.level.levelgen.placement.PlacedFeature;
 import net.minecraft.world.level.levelgen.placement.RandomChancePlacement;
@@ -65,7 +68,11 @@ public interface FertilizableCoral extends BonemealableBlock {
 
         int variant = random.nextInt(3);
         SimpleBlockFeature coralBlockFeature = new SimpleBlockFeature(Holder.direct(BlockStateProvider.of(properBlock)));
-        PlacedFeature coralBlockPlaced = new PlacedFeature(Holder.direct(coralBlockFeature), List.of());
+        // Filter each candidate, including the offset hill's foundation, before placing any coral.
+        BlockPredicateFilter underwater = BlockPredicateFilter.forPredicate(BlockPredicate.allOf(
+            BlockPredicate.matchesBlocks(Blocks.WATER), BlockPredicate.matchesBlocks(Direction.UP, Blocks.WATER)
+        ));
+        PlacedFeature coralBlockPlaced = new PlacedFeature(Holder.direct(coralBlockFeature), List.of(underwater));
         PlacedFeature coral = switch (variant) {
             case 0 -> new PlacedFeature(Holder.direct(new CoralClawFeature(Holder.direct(coralBlockPlaced))), List.of());
             case 1 -> new PlacedFeature(Holder.direct(new CoralTreeFeature(Holder.direct(coralBlockPlaced))), List.of());
@@ -75,7 +82,8 @@ public interface FertilizableCoral extends BonemealableBlock {
                 List.of(
                     OffsetPlacement.vertical(UniformInt.of(-3, -1)),
                     new CuboidPlacement(UniformInt.of(3, 5), UniformInt.of(3, 5), false, false),
-                    new RandomChancePlacement(0.9F)
+                    new RandomChancePlacement(0.9F),
+                    underwater
                 )
             );
         };
