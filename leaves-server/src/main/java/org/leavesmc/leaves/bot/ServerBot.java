@@ -92,7 +92,6 @@ public class ServerBot extends ServerPlayer {
 
     private final int tracingRange;
     private final BotStatsCounter stats;
-    private final BotInventoryContainer container;
 
     public int notSleepTicks;
 
@@ -112,7 +111,6 @@ public class ServerBot extends ServerPlayer {
         this.configs = configBuilder.build();
 
         this.stats = new BotStatsCounter(server);
-        this.container = new BotInventoryContainer(this.getInventory());
         int range = this.getType().clientTrackingRange() * 16;
         this.tracingRange = range * range;
 
@@ -332,12 +330,13 @@ public class ServerBot extends ServerPlayer {
 
     @Override
     public @NotNull InteractionResult interact(@NotNull Player player, @NotNull InteractionHand hand, @NotNull Vec3 location) {
-        if (LeavesConfig.modify.fakeplayer.canOpenInventory) {
+        if (BotInventoryContainer.canOpen(player, this)) {
             if (player instanceof ServerPlayer player1 && player.getMainHandItem().isEmpty()) {
                 BotInventoryOpenEvent event = new BotInventoryOpenEvent(this.getBukkitEntity(), player1.getBukkitEntity());
                 this.level().getServer().server.getPluginManager().callEvent(event);
-                if (!event.isCancelled()) {
-                    player.openMenu(new SimpleMenuProvider((i, inventory, p) -> ChestMenu.sixRows(i, inventory, this.container), this.getDisplayName()));
+                if (!event.isCancelled() && BotInventoryContainer.canOpen(player, this)) {
+                    BotInventoryContainer container = new BotInventoryContainer(this.getInventory(), player);
+                    player.openMenu(new SimpleMenuProvider((i, inventory, p) -> ChestMenu.sixRows(i, inventory, container), this.getDisplayName()));
                     return InteractionResult.SUCCESS;
                 }
             }
