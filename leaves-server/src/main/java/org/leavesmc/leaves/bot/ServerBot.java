@@ -586,10 +586,10 @@ public class ServerBot extends ServerPlayer {
     private void runAction() {
         if (LeavesConfig.modify.fakeplayer.canUseAction) {
             // Synchronous listeners may stop siblings or schedule work for the next tick.
-            for (var action : List.copyOf(this.actions)) {
+            for (var run : ServerBotAction.snapshot(this.actions)) {
                 // NETWORK actions can already be queued when a world unloads or bots are disabled.
-                if (LeavesConfig.modify.fakeplayer.enable && !this.isRemoved() && this.actions.contains(action)) {
-                    action.tryTick(this);
+                if (LeavesConfig.modify.fakeplayer.enable && !this.isRemoved() && run.isActive(this.actions)) {
+                    run.action().tryTick(this);
                 }
             }
             this.actions.removeIf(ServerBotAction::isCancelled);
