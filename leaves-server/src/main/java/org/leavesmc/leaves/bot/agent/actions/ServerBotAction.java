@@ -33,6 +33,7 @@ public abstract class ServerBotAction<E extends ServerBotAction<E>> {
     private int tickToNext;
     private int numberRemaining;
     private boolean cancel;
+    private long generation;
 
     private Consumer<E> onFail;
     private Consumer<E> onSuccess;
@@ -55,27 +56,27 @@ public abstract class ServerBotAction<E extends ServerBotAction<E>> {
     public abstract Object asCraft();
 
     public void init() {
+        this.generation++;
         this.tickToNext = initialTickDelay;
         this.numberRemaining = this.getDoNumber();
         this.setCancelled(false);
     }
 
     public void tryTick(ServerBot bot) {
-        if (this.numberRemaining == 0) {
-            this.stop(bot, BotActionStopEvent.Reason.DONE);
-            return;
-        }
-
-        if (this.cancel) {
-            this.stop(bot, BotActionStopEvent.Reason.PLUGIN);
+        if (this.numberRemaining == 0 || this.cancel) {
+            // Stop listeners must not see this completed run in stopAllActions().
+            bot.getBotActions().remove(this);
+            this.stop(bot, this.numberRemaining == 0 ? BotActionStopEvent.Reason.DONE : BotActionStopEvent.Reason.PLUGIN);
             return;
         }
 
         if (this.tickToNext <= 0) {
             BotActionExecuteEvent event = new BotActionExecuteEvent(bot.getBukkitEntity(), name, uuid);
 
+            // A listener can stop and re-add the same instance, resetting its cancellation flag.
+            long run = this.generation;
             event.callEvent();
-            if (this.cancel || bot.isRemoved()) return;
+            if (run != this.generation || this.cancel || bot.isRemoved()) return;
             if (event.getResult() == BotActionExecuteEvent.Result.SOFT_CANCEL) {
                 this.tickToNext = this.getDoIntervalTick();
                 return;
@@ -87,7 +88,9 @@ public abstract class ServerBotAction<E extends ServerBotAction<E>> {
                 return;
             }
 
-            if (this.doTick(bot)) {
+            boolean success = this.doTick(bot);
+            if (run != this.generation || this.cancel || bot.isRemoved()) return;
+            if (success) {
                 if (this.numberRemaining > 0) {
                     this.numberRemaining--;
                 }
@@ -131,11 +134,11 @@ public abstract class ServerBotAction<E extends ServerBotAction<E>> {
     }
 
     public void stop(@NotNull ServerBot bot, BotActionStopEvent.Reason reason) {
+        this.setCancelled(true);
         // BotActionCommand already fired the cancellable event with the actual sender.
         if (reason != BotActionStopEvent.Reason.COMMAND) {
             new BotActionStopEvent(bot.getBukkitEntity(), this.name, this.uuid, reason, null).callEvent();
         }
-        this.setCancelled(true);
         if (this.onStop != null) {
             this.onStop.accept((E) this);
         }
