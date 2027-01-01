@@ -1,0 +1,48 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: compat-bot <compat-bot@localhost>
+Date: Fri, 1 Jan 2027 16:17:53 +0800
+Subject: [PATCH] Retain vanilla motion for riders of legacy portal minecarts
+
+---
+ .../world/level/block/NetherPortalBlock.java  | 21 +++++++++++++++----
+ 1 file changed, 17 insertions(+), 4 deletions(-)
+
+diff --git a/net/minecraft/world/level/block/NetherPortalBlock.java b/net/minecraft/world/level/block/NetherPortalBlock.java
+index 26c5727421e815f596a2afde666e7360c983bd39..5a55137998e0e9194ebc3027d485df5e92984856 100644
+--- a/net/minecraft/world/level/block/NetherPortalBlock.java
++++ b/net/minecraft/world/level/block/NetherPortalBlock.java
+@@ -270,17 +270,30 @@ public class NetherPortalBlock extends Block implements Portal {
+             bottomLeft.getZ() + (xAligned ? offsetForward : offsetRight)
+         );
+         Vec3 collisionFreePos = PortalShape.findCollisionFreePosition(targetPos, newLevel, entity, dimensions);
++        TeleportTransition vanilla = new TeleportTransition(
++            newLevel, collisionFreePos, Vec3.ZERO, outputRotation, 0.0F, Relative.union(Relative.DELTA, Relative.ROTATION), postTeleportTransition
++        ).withCause(org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.NETHER_PORTAL); // CraftBukkit
+         if (portalAxis != axis && entity instanceof net.minecraft.world.entity.vehicle.minecart.AbstractMinecart
+             && org.leavesmc.leaves.LeavesConfig.modify.oldMC.oldMinecartMotionBehavior) {
+             // Leaves - legacy minecart turn. Velocity is absolute; relative delta flags would add it twice.
+             Vec3 movement = entity.getDeltaMovement();
+             return new TeleportTransition(
+-                newLevel, collisionFreePos, new Vec3(movement.z, movement.y, -movement.x), 0.0F, 0.0F, Relative.ROTATION, postTeleportTransition
++                newLevel, collisionFreePos, new Vec3(movement.z, movement.y, -movement.x), 0.0F, 0.0F, Relative.ROTATION, new MinecartTurn(vanilla)
+             ).withCause(org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.NETHER_PORTAL);
+         }
+-        return new TeleportTransition(
+-            newLevel, collisionFreePos, Vec3.ZERO, outputRotation, 0.0F, Relative.union(Relative.DELTA, Relative.ROTATION), postTeleportTransition
+-        ).withCause(org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.NETHER_PORTAL); // CraftBukkit
++        return vanilla;
++    }
++
++    private record MinecartTurn(TeleportTransition vanilla) implements TeleportTransition.PostTeleportTransition {
++        @Override public void onTransition(Entity entity) {
++            this.vanilla.postTeleportTransition().onTransition(entity);
++        }
++    }
++
++    public static TeleportTransition forMinecartFollowers(TeleportTransition transition) {
++        // Paper clears relative flags when a plugin overrides the exit; keep that override intact.
++        return transition.postTeleportTransition() instanceof MinecartTurn turn && transition.relatives().equals(Relative.ROTATION)
++            ? turn.vanilla() : transition;
+     }
+ 
+     @Override
