@@ -16,6 +16,39 @@ public class BotProbe extends JavaPlugin implements Listener {
     private void finish(boolean ok) {
         getLogger().info("PROBE_FINISH " + (ok ? "PASS" : "FAIL"));
     }
+    private void archive(CommandSender sender) {
+        var manager = Bukkit.getBotManager();
+        var world = Bukkit.createWorld(new org.bukkit.WorldCreator("archive").type(org.bukkit.WorldType.FLAT));
+        Bukkit.dispatchCommand(sender, "bot create Archive Archive archive 20 70 20");
+        Bukkit.getScheduler().runTaskLater(this, () -> {
+            var bot = manager.getBot("Archive");
+            if (bot == null) { finish(false); return; }
+            bot.getInventory().setItem(9, new org.bukkit.inventory.ItemStack(Material.DIAMOND, 17));
+            Bukkit.dispatchCommand(sender, "bot action Archive start break 1000 1 1");
+            Bukkit.dispatchCommand(sender, "bot save Archive");
+            Bukkit.getScheduler().runTaskLater(this, () -> {
+                boolean saved = manager.getBot("Archive") == null && Bukkit.unloadWorld(world, true);
+                Bukkit.createWorld(new org.bukkit.WorldCreator("archive").type(org.bukkit.WorldType.FLAT));
+                boolean manual = saved && manager.getBot("Archive") == null;
+                getLogger().info("PROBE_manual=" + manual);
+                if (!manual) Bukkit.dispatchCommand(sender, "bot save Archive");
+                Bukkit.dispatchCommand(sender, "bot create Archive Archive archive 20 70 20");
+                Bukkit.getScheduler().runTaskLater(this, () -> {
+                    boolean reserved = manager.getBot("Archive") == null;
+                    getLogger().info("PROBE_reserved=" + reserved);
+                    if (!reserved) Bukkit.dispatchCommand(sender, "bot save Archive");
+                    Bukkit.dispatchCommand(sender, "bot load Archive");
+                    Bukkit.getScheduler().runTaskLater(this, () -> {
+                        var restored = manager.getBot("Archive");
+                        boolean items = restored != null && restored.getInventory().contains(Material.DIAMOND, 17);
+                        boolean actions = restored != null && restored.getActionSize() == 1;
+                        getLogger().info("PROBE_items=" + items + " actions=" + actions);
+                        finish(manual && reserved && items && actions);
+                    }, 10L);
+                }, 100L);
+            }, 10L);
+        }, 100L);
+    }
     @Override public boolean onCommand(CommandSender sender, Command cmd, String label, String[] args) {
         var manager = Bukkit.getBotManager();
         if (Bukkit.getCommandMap().getCommand("bot") == null || manager == null) {
@@ -26,6 +59,7 @@ public class BotProbe extends JavaPlugin implements Listener {
         if (args.length > 0) {
             String phase = args[0];
             getLogger().info("PROBE_PHASE " + phase + " initial=" + manager.getBots().size());
+            if (phase.equals("archive")) { archive(sender); return true; }
             if (phase.startsWith("empty")) {
                 finish(manager.getBots().isEmpty());
                 return true;
