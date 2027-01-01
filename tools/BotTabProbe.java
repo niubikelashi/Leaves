@@ -42,6 +42,11 @@ public class BotTabProbe extends JavaPlugin {
         var suggestions = dispatcher.getCompletionSuggestions(parse).join().getList().stream().map(s -> s.getText()).toList();
         var bukkit = Bukkit.getCommandMap().tabComplete(sender, input.substring(1));
         if (bukkit == null) bukkit = List.of();
+        if (input.equals(LOOK)) {
+            var other = Bukkit.getPlayerExact("ReloadViewer");
+            check(other != null && suggestions.contains("ReloadViewer") == sender.canSee(other)
+                && bukkit.contains("ReloadViewer") == sender.canSee(other), "look visibility dispatcher=" + suggestions + " bukkit=" + bukkit);
+        }
         String context = "enabled=" + LeavesConfig.modify.fakeplayer.enable + " grant=" + sender.hasPermission("bukkit.command.bot") + " '" + input + "' ";
         check(wanted.length == 0 ? suggestions.isEmpty() : suggestions.containsAll(List.of(wanted)), context + "dispatcher=" + suggestions);
         check(wanted.length == 0 ? bukkit.isEmpty() : bukkit.containsAll(List.of(wanted)), context + "bukkit=" + bukkit);
@@ -63,12 +68,14 @@ public class BotTabProbe extends JavaPlugin {
         if (bot != null) check(bot.getChildren().stream().anyMatch(n -> n instanceof com.mojang.brigadier.tree.ArgumentCommandNode<?,?> a && a.getCustomSuggestions() != null), "client tree bot has suggestion provider");
         return bot != null;
     }
-    private void packets(ServerPlayer player) throws Exception {
+    private volatile ClientboundCommandsPacket viewerTree;
+    private static final String LOOK = "/bot action Probe start look ";
+    private void packets(ServerPlayer player, ServerPlayer target, Runnable next) throws Exception {
         var field = ServerGamePacketListenerImpl.class.getDeclaredField("commandSuggestionsProvider");
         field.setAccessible(true);
         var provider = (ServerCommandSuggestionsProvider)field.get(player.connection);
-        var requests = List.of("/bot ", "/bot action Probe start ", "/bot action Probe start br");
-        tree = null;
+        var requests = List.of("/bot ", "/bot action Probe start ", "/bot action Probe start br", LOOK, LOOK);
+        viewerTree = null;
         MinecraftServer.getServer().getCommands().sendCommands(player);
         new org.bukkit.scheduler.BukkitRunnable() {
             int remaining = 80, index;
@@ -76,14 +83,22 @@ public class BotTabProbe extends JavaPlugin {
             @Override public void run() {
                 try {
                     if (--remaining == 0) throw new AssertionError("no tree or suggestion response at " + index);
-                    if (tree == null) return;
+                    if (viewerTree == null) return;
                     if (!sent && index == 0) {
-                        check(advertised(tree), "authorized bot tree");
+                        check(advertised(viewerTree), "authorized bot tree");
                     }
                     // The synthetic connection is not ticked by the network manager.
                     provider.tick();
                     var input = requests.get(index);
                     if (!sent) {
+                        if (index >= 3) {
+                            var viewer = player.getBukkitEntity();
+                            var other = target.getBukkitEntity();
+                            if (index == 3) viewer.hidePlayer(BotTabProbe.this, other);
+                            else viewer.showPlayer(BotTabProbe.this, other);
+                            check(!viewer.isOp() && viewer.hasPermission("bukkit.command.bot") && viewer.canSee(other) == (index == 4), "look visibility phase=" + index);
+                            suggest(player, LOOK, "Probe", new java.text.DecimalFormat("0.0").format(viewer.getX()));
+                        }
                         sent = true;
                         player.connection.handleCustomCommandSuggestions(new ServerboundCommandSuggestionPacket(index, input));
                         return;
@@ -95,12 +110,14 @@ public class BotTabProbe extends JavaPlugin {
                         && switch (index) {
                             case 0 -> returned.containsAll(List.of("create", "remove", "action", "list"));
                             case 1 -> returned.containsAll(List.of(ACTIONS));
-                            default -> returned.equals(List.of("break"));
+                            case 2 -> returned.equals(List.of("break"));
+                            default -> returned.contains("Probe") && returned.contains("ReloadViewer") == (index == 4)
+                                && returned.contains(new java.text.DecimalFormat("0.0").format(player.getX()));
                         }, "packet '" + input + "'=" + returned + " range=" + response.start() + ":" + response.length());
                     sent = false;
                     if (++index < requests.size()) return;
                     cancel();
-                    onlineReload();
+                    next.run();
                     return;
                 } catch (Throwable e) {
                     e.printStackTrace();
@@ -111,7 +128,7 @@ public class BotTabProbe extends JavaPlugin {
             }
         }.runTaskTimer(this, 1L, 1L);
     }
-    private void onlineReload() {
+    private void joinTarget(ServerPlayer viewer) throws Exception {
         var server = MinecraftServer.getServer();
         var profile = new GameProfile(UUID.randomUUID(), "ReloadViewer");
         var player = new ServerPlayer(server, server.overworld(), profile, ClientInformation.createDefault());
@@ -127,6 +144,10 @@ public class BotTabProbe extends JavaPlugin {
         tree = null;
         player.getBukkitEntity().addAttachment(this, "bukkit.command.bot", true);
         server.getPlayerList().placeNewPlayer(link, player, CommonListenerCookie.createInitial(profile, false));
+        packets(viewer, player, () -> onlineReload(player, pipe));
+    }
+    private void onlineReload(ServerPlayer player, io.netty.channel.embedded.EmbeddedChannel pipe) {
+        var server = MinecraftServer.getServer();
         new org.bukkit.scheduler.BukkitRunnable() {
             int phase, remaining = 40;
             boolean rapid;
@@ -203,7 +224,7 @@ public class BotTabProbe extends JavaPlugin {
                 var player = new ServerPlayer(server, server.overworld(), profile, ClientInformation.createDefault());
                 player.connection = new ServerGamePacketListenerImpl(server, new BotConnection(), player, CommonListenerCookie.createInitial(profile, false)) {
                     @Override public void send(Packet<?> packet, ChannelFutureListener listener) {
-                        if (packet instanceof ClientboundCommandsPacket commands) tree = commands;
+                        if (packet instanceof ClientboundCommandsPacket commands) viewerTree = commands;
                         if (packet instanceof ClientboundCommandSuggestionsPacket result) responses.put(result.id(), result);
                     }
                 };
@@ -228,7 +249,7 @@ public class BotTabProbe extends JavaPlugin {
                 suggest(player, "/bot ");
                 suggest(player, "/bot action ");
                 config.enable = enabled;
-                packets(player);
+                joinTarget(player);
             } catch (Throwable e) {
                 e.printStackTrace();
                 getLogger().info("PROBE_FINISH FAIL");
