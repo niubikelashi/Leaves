@@ -135,7 +135,7 @@ public final class EventProbe extends JavaPlugin implements Listener {
         level.setBlockAndUpdate(base, Blocks.STONE.defaultBlockState());
         var hit = new BlockHitResult(Vec3.atCenterOf(base), Direction.UP, base, false);
         var stack = player.getMainHandItem();
-        ((BlockItem) stack.getItem()).place(new BlockPlaceContext(player, InteractionHand.MAIN_HAND, stack, hit));
+        stack.useOn(new BlockPlaceContext(player, InteractionHand.MAIN_HAND, stack, hit));
         return level.getBlockState(base.above()).is(Blocks.DIRT);
     }
 
@@ -155,6 +155,27 @@ public final class EventProbe extends JavaPlugin implements Listener {
             "limit signals=" + limits);
     }
 
+    private int vetoes;
+
+    @EventHandler public void vetoBreak(org.bukkit.event.block.BlockBreakEvent event) {
+        if (event.getBlock().getX() == 13) { event.setCancelled(true); vetoes++; }
+    }
+
+    @EventHandler public void vetoPlace(org.bukkit.event.block.BlockPlaceEvent event) {
+        if (event.getBlock().getX() == 13) { event.setCancelled(true); vetoes++; }
+    }
+
+    private void protection() {
+        var builder = player();
+        builder.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.DIRT, 5));
+        check(!mine(player(), 13) && !place(builder, 13) && builder.getMainHandItem().getCount() == 5 && vetoes == 2 && limits.size() == 4,
+            "Paper cancellations=" + vetoes + " remaining=" + builder.getMainHandItem().getCount());
+        var mixed = player();
+        mixed.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.DIRT, 5));
+        check(place(mixed, 14) && !mine(mixed, 14) && limits.size() == 5 && limits.getLast().equals("MINE:14:" + mixed.getUUID()),
+            "first place blocks first mine");
+    }
+
     private void finish(Throwable error) {
         if (error != null) { error.printStackTrace(); failed = true; }
         getLogger().info("PROBE_FINISH " + (failed ? "FAIL" : "PASS"));
@@ -168,11 +189,12 @@ public final class EventProbe extends JavaPlugin implements Listener {
             for (String action : List.of("consume", "save", "veto")) protect(action);
             operations(false);
             operations(true);
+            protection();
             for (String action : List.of("plain", "reward", "cancel", "linked", "zero")) death(action, false, !action.equals("plain"));
             for (String action : List.of("plain", "reward", "force", "deny", "cancel")) death(action, true, !action.equals("plain") && !action.equals("deny"));
             Bukkit.getScheduler().runTaskLater(this, () -> {
                 try {
-                    check(mine(miner, 12) && limits.size() == 4, "next tick allows mining");
+                    check(mine(miner, 12) && limits.size() == 5, "next tick allows mining");
                     finish(null);
                 } catch (Throwable error) { finish(error); }
             }, 2L);
