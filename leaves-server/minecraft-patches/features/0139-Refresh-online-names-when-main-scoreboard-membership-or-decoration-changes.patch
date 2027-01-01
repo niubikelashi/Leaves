@@ -1,0 +1,61 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: compat-bot <compat-bot@localhost>
+Date: Fri, 1 Jan 2027 19:17:26 +0800
+Subject: [PATCH] Refresh online names when main scoreboard membership or
+ decoration changes
+
+---
+ net/minecraft/server/ServerScoreboard.java | 11 +++++++++++
+ 1 file changed, 11 insertions(+)
+
+diff --git a/net/minecraft/server/ServerScoreboard.java b/net/minecraft/server/ServerScoreboard.java
+index 2a180ff28f80c29b2f9be006581268c00a65cc21..0cb7fc9419c67dc04d5af06b605a29c41b475d0a 100644
+--- a/net/minecraft/server/ServerScoreboard.java
++++ b/net/minecraft/server/ServerScoreboard.java
+@@ -118,6 +118,7 @@ public class ServerScoreboard extends Scoreboard {
+     public boolean addPlayerToTeam(final String player, final PlayerTeam team) {
+         if (super.addPlayerToTeam(player, team)) {
+             this.broadcastAll(ClientboundSetPlayerTeamPacket.createPlayerPacket(team, player, ClientboundSetPlayerTeamPacket.Action.ADD)); // CraftBukkit
++            this.leavesRefreshName(player);
+             this.updatePlayerWaypoint(player);
+             this.setDirty();
+             return true;
+@@ -131,6 +132,7 @@ public class ServerScoreboard extends Scoreboard {
+         boolean anyAdded = false;
+         for (String playerName : players) {
+             if (super.addPlayerToTeam(playerName, team)) {
++                this.leavesRefreshName(playerName);
+                 anyAdded = true;
+             }
+         }
+@@ -149,6 +151,7 @@ public class ServerScoreboard extends Scoreboard {
+     public void removePlayerFromTeam(final String player, final PlayerTeam team) {
+         super.removePlayerFromTeam(player, team);
+         this.broadcastAll(ClientboundSetPlayerTeamPacket.createPlayerPacket(team, player, ClientboundSetPlayerTeamPacket.Action.REMOVE)); // CraftBukkit
++        this.leavesRefreshName(player);
+         this.updatePlayerWaypoint(player);
+         this.setDirty();
+     }
+@@ -157,6 +160,7 @@ public class ServerScoreboard extends Scoreboard {
+     public void removePlayersFromTeam(java.util.Collection<String> players, PlayerTeam team) {
+         for (String playerName : players) {
+             super.removePlayerFromTeam(playerName, team);
++            this.leavesRefreshName(playerName);
+         }
+ 
+         this.broadcastAll(ClientboundSetPlayerTeamPacket.createMultiplePlayerPacket(team, players, ClientboundSetPlayerTeamPacket.Action.REMOVE));
+@@ -305,7 +309,14 @@ public class ServerScoreboard extends Scoreboard {
+         }
+     }
+ 
++    private void leavesRefreshName(final String name) {
++        if (this != this.server.getScoreboard() || !org.leavesmc.leaves.LeavesConfig.fix.vanillaDisplayName) return;
++        ServerPlayer player = this.server.getPlayerList().getPlayerByName(name);
++        if (player != null && player.getScoreboardName().equals(name)) player.leavesRefreshName(true);
++    }
++
+     private void updateTeamWaypoints(final PlayerTeam team) {
++        team.getPlayers().forEach(this::leavesRefreshName);
+         for (ServerLevel level : this.server.getAllLevels()) {
+             team.getPlayers()
+                 .stream()
