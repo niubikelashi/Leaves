@@ -1,0 +1,73 @@
+From 25b14143d476e9f59b046a504b98cef09be097c6 Mon Sep 17 00:00:00 2001
+From: compat-bot <compat-bot@localhost>
+Date: Fri, 1 Jan 2027 18:12:12 +0800
+Subject: [PATCH] Remember membership before vanilla removes outlying raiders
+
+---
+diff --git a/net/minecraft/world/entity/raid/Raider.java b/net/minecraft/world/entity/raid/Raider.java
+index 7674bc4..b330010 100644
+--- a/net/minecraft/world/entity/raid/Raider.java
++++ b/net/minecraft/world/entity/raid/Raider.java
+@@ -115,6 +115,7 @@ public abstract class Raider extends PatrollingMonster {
+ 
+     @Override
+     public void die(final DamageSource source) {
++        boolean joined = this.getCurrentRaid() != null;
+         if (this.level() instanceof ServerLevel serverLevel) {
+             Entity killer = source.getEntity();
+             Raid raidWhenKilled = this.getCurrentRaid();
+@@ -131,21 +132,50 @@ public abstract class Raider extends PatrollingMonster {
+             }
+         }
+ 
+-        super.die(source);
++        // removeFromRaid can clear membership even for a raider outside its raid radius.
++        boolean previous = this.leavesJoinedAtDeath;
++        this.leavesJoinedAtDeath = joined;
++        try {
++            super.die(source);
++        } finally {
++            this.leavesJoinedAtDeath = previous;
++        }
++    }
++
++    private boolean leavesJoinedAtDeath;
++    private Entity.@Nullable DefaultDrop leavesCaptainBottle;
++
++    @Override
++    protected void dropFromLootTable(final ServerLevel level, final DamageSource source, final boolean playerKilled) {
++        var drops = this.deathDropItems;
++        int start = drops == null ? 0 : drops.size();
++        super.dropFromLootTable(level, source, playerKilled);
++        // Capture only entity-table output, before Mob appends guaranteed hand and armor drops.
++        if (drops != null && this.getLootTable().equals(this.getType().getDefaultLootTable())) {
++            this.leavesCaptainBottle = drops.subList(start, drops.size()).stream()
++                .filter(drop -> drop.item() == net.minecraft.world.item.Items.OMINOUS_BOTTLE).findFirst().orElse(null);
++        }
+     }
+ 
+     @Override
+     protected void dropAllDeathLoot(final ServerLevel level, final DamageSource source) {
+         Entity killer = source.getEntity();
+         if (killer instanceof net.minecraft.world.entity.animal.wolf.Wolf wolf && wolf.isTame()) killer = wolf.getOwner();
+-        boolean eligible = org.leavesmc.leaves.LeavesConfig.modify.oldMC.oldRaidBehavior && this.isCaptain() && !this.hasRaid()
++        boolean eligible = org.leavesmc.leaves.LeavesConfig.modify.oldMC.oldRaidBehavior && !this.leavesJoinedAtDeath && this.isCaptain() && !this.hasRaid()
+             && level.getGameRules().get(net.minecraft.world.level.gamerules.GameRules.RAIDS);
+-        super.dropAllDeathLoot(level, source);
++        var previousBottle = this.leavesCaptainBottle;
++        this.leavesCaptainBottle = null;
++        final Entity.DefaultDrop bottle;
++        try {
++            super.dropAllDeathLoot(level, source);
++            bottle = this.leavesCaptainBottle;
++        } finally {
++            this.leavesCaptainBottle = previousBottle;
++        }
+         if (!eligible || !(killer instanceof net.minecraft.server.level.ServerPlayer player) || player.isSpectator()) return;
+ 
+         // Paper clears these tasks on revival and appends its actual drop dispatch after this hook.
+         var drops = this.deathDropItems;
+-        var bottle = drops.stream().filter(drop -> drop.item() == net.minecraft.world.item.Items.OMINOUS_BOTTLE).findFirst().orElse(null);
+         this.postDeathEventTasks.add(() -> {
+             if (player.isSpectator() || player.isRemoved()) return;
+             var omen = net.minecraft.world.effect.MobEffects.BAD_OMEN;
