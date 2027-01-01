@@ -12,7 +12,7 @@ public record SyncmaticaPayload(Identifier packetType, FriendlyByteBuf data) imp
 
     @Codec
     private static final StreamCodec<FriendlyByteBuf, SyncmaticaPayload> CODEC = StreamCodec.of(
-        (buf, payload) -> buf.writeIdentifier(payload.packetType()).writeBytes(payload.data()),
+        (buf, payload) -> buf.writeIdentifier(payload.packetType()).writeBytes(payload.data(), payload.data().readerIndex(), payload.data().readableBytes()),
         buf -> new SyncmaticaPayload(buf.readIdentifier(), new FriendlyByteBuf(buf.readBytes(buf.readableBytes())))
     );
 }
