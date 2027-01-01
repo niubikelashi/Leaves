@@ -156,6 +156,7 @@ public class BotLifecycleProbe extends JavaPlugin implements Listener {
             cancelledRemove = true;
         }
     }
+    private final java.util.Queue<String> reportReplies = new java.util.concurrent.ConcurrentLinkedQueue<>();
     private Player online(String name) {
         var server = MinecraftServer.getServer();
         var profile = new GameProfile(UUID.randomUUID(), name);
@@ -163,7 +164,12 @@ public class BotLifecycleProbe extends JavaPlugin implements Listener {
         nms.connection = new ServerGamePacketListenerImpl(server, new BotConnection(), nms, CommonListenerCookie.createInitial(profile, false)) {
             @Override public void send(Packet<?> packet, ChannelFutureListener listener) {
                 if (nms.getBukkitEntity() == actor && packet instanceof net.minecraft.network.protocol.game.ClientboundSystemChatPacket chat) {
-                    replies.add(chat.content().getString());
+                    String message = chat.content().getString();
+                    if (message.startsWith("Successfully generated report url for ")) {
+                        reportReplies.add(Bukkit.isPrimaryThread() + ":" + message);
+                    } else {
+                        replies.add(message);
+                    }
                 }
             }
         };
@@ -214,8 +220,17 @@ public class BotLifecycleProbe extends JavaPlugin implements Listener {
             grants.setPermission(ROOT + ".create", true);
             Bukkit.dispatchCommand(actor, "leaves:bot create Child");
             actor.setOp(true);
+            var repository = MinecraftServer.getServer().getPackRepository();
+            var selected = repository.getSelectedPacks();
+            Bukkit.dispatchCommand(actor, "leaves report bug-report");
+            Bukkit.dispatchCommand(actor, "leaves report not-vanilla");
             Bukkit.dispatchCommand(actor, "bot create Operator");
             later(() -> {
+                getLogger().info("PROBE_REPORT " + reportReplies);
+                for (String type : java.util.List.of("bug-report", "not-vanilla")) {
+                    check("reportMain_" + type, reportReplies.stream().anyMatch(reply -> reply.startsWith("true:Successfully generated report url for " + type + ",")));
+                }
+                check("reportReadOnly", selected == repository.getSelectedPacks());
                 check("op", present("Operator"));
                 actor.setOp(false);
                 grants.setPermission(ROOT, true);
