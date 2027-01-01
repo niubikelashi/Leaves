@@ -43,6 +43,30 @@ public final class StabilityProbe extends JavaPlugin implements org.bukkit.event
     private ServerPlayer player;
     private final List<UpdateSuppressionEvent> notices = new ArrayList<>();
     @EventHandler public void suppression(UpdateSuppressionEvent event) { notices.add(event); }
+    private void testPhysicsBoundary(ServerLevel level) {
+        var pos = new BlockPos.MutableBlockPos(6, 125, 4);
+        var original = net.minecraft.world.level.Level.lastPhysicsProblem;
+        var overflow = new StackOverflowError("synthetic physics boundary");
+        var state = new net.minecraft.world.level.block.state.BlockState(Blocks.DIRT,
+            new net.minecraft.world.level.block.state.properties.Property<?>[0], new Comparable<?>[0]) {
+            int calls;
+            @Override public void handleNeighborChanged(net.minecraft.world.level.Level world, BlockPos at,
+                    net.minecraft.world.level.block.Block block, net.minecraft.world.level.redstone.Orientation orientation, boolean moved) {
+                if (++calls == 1) throw overflow;
+                // Do not construct a CrashReport here: hardware diagnostics can stall the server thread.
+            }
+        };
+        try {
+            net.minecraft.world.level.Level.lastPhysicsProblem = null;
+            net.minecraft.world.level.redstone.NeighborUpdater.executeUpdate(level, state, pos, Blocks.CLAY, null, false);
+            pos.set(7, 125, 4);
+            check(new BlockPos(6, 125, 4).equals(net.minecraft.world.level.Level.lastPhysicsProblem), "physics overflow recorded immutable position");
+            net.minecraft.world.level.redstone.NeighborUpdater.executeUpdate(level, state, pos, Blocks.CLAY, null, false);
+            check(state.calls == 2, "next physics notification delivered; notices=" + notices.size());
+        } finally {
+            net.minecraft.world.level.Level.lastPhysicsProblem = original;
+        }
+    }
     private void testNotice(ServerLevel level) {
         var pos = new BlockPos.MutableBlockPos(6, 125, 4);
         var missing = new UpdateSuppressionException(null, null, null, null, fault);
@@ -188,6 +212,8 @@ public final class StabilityProbe extends JavaPlugin implements org.bukkit.event
             Bukkit.getPluginManager().registerEvents(this,this);
             test(level);
             testNotice(level);
+            notices.clear();
+            testPhysicsBoundary(level);
         } catch (Throwable t) { t.printStackTrace(); failed = true; }
         finally {
             org.bukkit.event.HandlerList.unregisterAll((org.bukkit.event.Listener)this);
