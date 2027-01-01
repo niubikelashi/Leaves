@@ -1,0 +1,43 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves <leaves@localhost>
+Date: Fri, 1 Jan 2027 10:59:00 +0800
+Subject: [PATCH] 0047-Restore-tripwire
+
+
+diff --git a/net/minecraft/world/level/block/TripWireHookBlock.java b/net/minecraft/world/level/block/TripWireHookBlock.java
+index b9090b80f9489431b11da29acf1f499e94c022ea..61ed094868d0f003e82291c89c0f3dd0a2e93511 100644
+--- a/net/minecraft/world/level/block/TripWireHookBlock.java
++++ b/net/minecraft/world/level/block/TripWireHookBlock.java
+@@ -194,7 +194,13 @@ public class TripWireHookBlock extends Block {
+                     BlockState wireData = wireStates[i];
+                     if (wireData != null) {
+                         BlockState testPosState = level.getBlockState(testPos);
+-                        if (testPosState.is(Blocks.TRIPWIRE) || testPosState.is(Blocks.TRIPWIRE_HOOK)) {
++                        // Leaves - MC-59471: only restore the removed source wire, never replace another block.
++                        if (i == wireSource && wireData.is(Blocks.TRIPWIRE) && testPosState.isAir()
++                            && !cancelledReceiverHook && !cancelledEmitterHook
++                            && org.leavesmc.leaves.LeavesConfig.modify.oldMC.tripwire.stringTripwireHookDuplicate
++                            && !io.papermc.paper.configuration.GlobalConfiguration.get().blockUpdates.disableTripwireUpdates) {
++                            level.setBlockAndUpdate(testPos, wireData.trySetValue(ATTACHED, attached));
++                        } else if (testPosState.is(Blocks.TRIPWIRE) || testPosState.is(Blocks.TRIPWIRE_HOOK)) {
+                             if (!io.papermc.paper.configuration.GlobalConfiguration.get().blockUpdates.disableTripwireUpdates || !testPosState.is(Blocks.TRIPWIRE)) level.setBlockAndUpdate(testPos, wireData.trySetValue(ATTACHED, attached)); // Paper - prevent tripwire from updating
+                         }
+                     }
+diff --git a/net/minecraft/world/level/material/FlowingFluid.java b/net/minecraft/world/level/material/FlowingFluid.java
+index 34f8b1261f7dfc2c6af7bd79b516d6e221337259..7ad8f9dd3927427370957dbf18273c305e77c038 100644
+--- a/net/minecraft/world/level/material/FlowingFluid.java
++++ b/net/minecraft/world/level/material/FlowingFluid.java
+@@ -324,6 +324,13 @@ public abstract class FlowingFluid extends Fluid {
+             if (!state.isAir()) {
+                 this.beforeDestroyingBlock(level, pos, state);
+                 level.destroyBlock(pos, true, null, Block.UPDATE_LIMIT, pos.relative(direction.getOpposite())); // Paper - Add BlockBreakBlockEvent
++                // Leaves - MC-59471: a hook can restore the wire during removal, before water is placed.
++                if (state.is(net.minecraft.world.level.block.Blocks.TRIPWIRE) && target.is(net.minecraft.tags.FluidTags.WATER)
++                    && org.leavesmc.leaves.LeavesConfig.modify.oldMC.tripwire.stringTripwireHookDuplicate
++                    && !io.papermc.paper.configuration.GlobalConfiguration.get().blockUpdates.disableTripwireUpdates
++                    && level.getBlockState(pos).is(net.minecraft.world.level.block.Blocks.TRIPWIRE)) {
++                    return;
++                }
+             }
+ 
+             level.setBlockAndUpdate(pos, target.createLegacyBlock());
