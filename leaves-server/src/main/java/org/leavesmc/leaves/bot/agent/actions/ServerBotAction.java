@@ -75,6 +75,7 @@ public abstract class ServerBotAction<E extends ServerBotAction<E>> {
             BotActionExecuteEvent event = new BotActionExecuteEvent(bot.getBukkitEntity(), name, uuid);
 
             event.callEvent();
+            if (this.cancel || bot.isRemoved()) return;
             if (event.getResult() == BotActionExecuteEvent.Result.SOFT_CANCEL) {
                 this.tickToNext = this.getDoIntervalTick();
                 return;
