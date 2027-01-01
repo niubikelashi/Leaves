@@ -27,7 +27,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.Collection;
 import java.util.List;
 import java.util.TreeMap;
-import java.util.concurrent.CompletableFuture;
 
 import static net.kyori.adventure.text.Component.join;
 import static net.kyori.adventure.text.Component.text;
@@ -60,7 +59,7 @@ public class ReportCommand extends LeavesSubcommand {
 
         @Override
         protected boolean execute(CommandContext context) {
-            CompletableFuture.runAsync(() -> sendOnSuccess(context.getSender(), url, name));
+            sendOnSuccess(context.getSender(), url, name);
             return true;
         }
     }
@@ -124,7 +123,6 @@ public class ReportCommand extends LeavesSubcommand {
         final StringBuilder dataPackList = new StringBuilder();
 
         PackRepository packRepository = MinecraftServer.getServer().getPackRepository();
-        packRepository.reload();
         Collection<? extends Pack> selectedPacks = packRepository.getSelectedPacks();
         if (selectedPacks.isEmpty()) {
             dataPackList.append("There are no data packs enabled");
@@ -144,7 +142,7 @@ public class ReportCommand extends LeavesSubcommand {
         if (list.isEmpty()) {
             dataPackList.append("There are no more data packs available");
         } else {
-            dataPackList.append("There are %s data pack(s) available:".formatted(selectedPacks.size()));
+            dataPackList.append("There are %s data pack(s) available:".formatted(list.size()));
             for (Pack pack : list) {
                 dataPackList.append(" ").append(pack.getChatLink(false).getString()).append(",");
             }
@@ -154,9 +152,11 @@ public class ReportCommand extends LeavesSubcommand {
 
     private static void sendOnSuccess(@NotNull CommandSender sender, @NotNull String template, String type) {
         String finalUrl = template
-            .replace("${version}", URLEncoder.encode(Bukkit.getVersionMessage(), StandardCharsets.UTF_8))
-            .replace("${plugins}", URLEncoder.encode(generatePluginMessage(), StandardCharsets.UTF_8))
-            .replace("${datapacks}", URLEncoder.encode(generateDataPackMessage(), StandardCharsets.UTF_8));
+            .replace("${version}", URLEncoder.encode(Bukkit.getVersionMessage(), StandardCharsets.UTF_8));
+        if (template.contains("${plugins}")) {
+            finalUrl = finalUrl.replace("${plugins}", URLEncoder.encode(generatePluginMessage(), StandardCharsets.UTF_8))
+                .replace("${datapacks}", URLEncoder.encode(generateDataPackMessage(), StandardCharsets.UTF_8));
+        }
         Component base = join(noSeparators(),
             text("Successfully generated report url for ", GRAY),
             text(type, AQUA),
