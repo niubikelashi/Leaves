@@ -58,13 +58,16 @@ public class CraftBot extends CraftPlayer implements Bot {
 
     @Override
     public void stopAction(int index) {
-        this.getHandle().getBotActions().get(index).stop(this.getHandle(), BotActionStopEvent.Reason.PLUGIN);
+        this.getHandle().getBotActions().remove(index).stop(this.getHandle(), BotActionStopEvent.Reason.PLUGIN);
     }
 
     @Override
     public void stopAllActions() {
-        for (ServerBotAction<?> action : this.getHandle().getBotActions()) {
-            action.stop(this.getHandle(), BotActionStopEvent.Reason.PLUGIN);
+        var actions = this.getHandle().getBotActions();
+        for (ServerBotAction<?> action : java.util.List.copyOf(actions)) {
+            if (actions.remove(action)) {
+                action.stop(this.getHandle(), BotActionStopEvent.Reason.PLUGIN);
+            }
         }
     }
 
