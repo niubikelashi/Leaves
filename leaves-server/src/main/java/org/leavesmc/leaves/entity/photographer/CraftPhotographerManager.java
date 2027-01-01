@@ -78,6 +78,13 @@ public final class CraftPhotographerManager implements PhotographerManager {
         for (var camera : List.copyOf(cameras.values())) camera.remove(true, true);
     }
 
+    public void removeIn(net.minecraft.server.level.ServerLevel level) {
+        checkThread();
+        for (var camera : List.copyOf(cameras.values())) {
+            if (camera.level() == level) camera.remove(true, true);
+        }
+    }
+
     public void detach(ServerPhotographer camera, Runnable finish, boolean async) {
         cameras.remove(camera.getUUID(), camera);
         if (!async) {
