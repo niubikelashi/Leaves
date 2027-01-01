@@ -90,9 +90,44 @@ public final class WireProbe extends JavaPlugin implements Listener {
             check(!config.stringTripwireHookDuplicate && config.tripwireBehavior == TripwireBehavior.VANILLA_21, "defaults");
             getLogger().info("PROBE_CONFIG skipTripwireHookPlacementValidation=" + GlobalConfiguration.get().unsupportedSettings.skipTripwireHookPlacementValidation);
             GlobalConfiguration.get().unsupportedSettings.skipTripwireHookPlacementValidation = false;
-            later(20, this::setup);
+            later(20, () -> waterControls(false));
         });
         return true;
+    }
+
+    private int torches;
+
+    @EventHandler public void torch(ItemSpawnEvent event) {
+        var stack = event.getEntity().getItemStack();
+        if (stack.getType() == Material.TORCH && event.getLocation().getY() >= 118) torches += stack.getAmount();
+    }
+
+    private void waterControls(boolean enabled) {
+        LeavesConfig.modify.oldMC.tripwire.stringTripwireHookDuplicate = enabled;
+        GlobalConfiguration.get().blockUpdates.disableTripwireUpdates = false;
+        BlockPos source = new BlockPos(enabled ? 11 : 4, 130, 10);
+        for (int x = -2; x <= 2; x++) {
+            for (int z = -1; z <= 1; z++) {
+                level.setBlockAndUpdate(source.offset(x, -1, z), Blocks.STONE.defaultBlockState());
+                if (Math.abs(x) == 2 || z != 0) level.setBlockAndUpdate(source.offset(x, 0, z), Blocks.STONE.defaultBlockState());
+            }
+        }
+        level.setBlockAndUpdate(source.west(), Blocks.TRIPWIRE.defaultBlockState());
+        level.setBlockAndUpdate(source.east(), Blocks.TORCH.defaultBlockState());
+        check(!level.getBlockState(source.west()).getValue(TripWireBlock.DISARMED)
+            && level.getBlockState(source.east()).is(Blocks.TORCH), "ordinary controls ready enabled=" + enabled);
+        drops = torches = 0;
+        level.setBlockAndUpdate(source, Blocks.WATER.defaultBlockState());
+        later(20, () -> {
+            boolean washed = level.getBlockState(source.west()).is(Blocks.WATER) && level.getBlockState(source.east()).is(Blocks.WATER);
+            level.setBlockAndUpdate(source, Blocks.AIR.defaultBlockState());
+            later(20, () -> {
+                check(washed && level.getBlockState(source.west()).isAir() && level.getBlockState(source.east()).isAir()
+                    && drops == 1 && torches == 1, "ordinary water enabled=" + enabled + " washed=" + washed + " strings=" + drops + " torches=" + torches);
+                if (enabled) setup();
+                else waterControls(true);
+            });
+        });
     }
 
     private boolean attached() {
