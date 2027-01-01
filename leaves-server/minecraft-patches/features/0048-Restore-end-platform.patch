@@ -1,0 +1,63 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves <leaves@localhost>
+Date: Fri, 1 Jan 2027 10:59:00 +0800
+Subject: [PATCH] 0048-Restore-end-platform
+
+
+diff --git a/net/minecraft/world/level/levelgen/feature/EndPlatformFeature.java b/net/minecraft/world/level/levelgen/feature/EndPlatformFeature.java
+index aab588e934945c2cec0f7d90f0b2cc22b4e5eb8b..91e0271df4deac718f9fda1ec6d4f0d2785d2368 100644
+--- a/net/minecraft/world/level/levelgen/feature/EndPlatformFeature.java
++++ b/net/minecraft/world/level/levelgen/feature/EndPlatformFeature.java
+@@ -33,13 +33,36 @@ public record EndPlatformFeature() implements Feature {
+         // CraftBukkit end
+         BlockPos.MutableBlockPos pos = origin.mutable();
+ 
++        // Leaves - old platform rules apply only when explicitly enabled, never during world generation.
++        var config = org.leavesmc.leaves.LeavesConfig.modify.oldMC.tripwire;
++        boolean legacy = dropResources && config.stringTripwireHookDuplicate && switch (config.tripwireBehavior) {
++            case VANILLA_21 -> false;
++            case VANILLA_20, MIXED -> true;
++        };
++        java.util.List<BlockPos> disarmed = legacy ? new java.util.ArrayList<>() : java.util.List.of();
++        java.util.Set<BlockPos> suppress = legacy ? new java.util.HashSet<>() : java.util.Set.of();
+         for (int dz = -2; dz <= 2; dz++) {
+             for (int dx = -2; dx <= 2; dx++) {
+                 for (int dy = -1; dy < 3; dy++) {
+                     BlockPos blockPos = pos.set(origin).move(dx, dy, dz);
+                     Block block = dy == -1 ? Blocks.OBSIDIAN : Blocks.AIR;
+                     if (!blockList.getBlockState(blockPos).is(block)) { // CraftBukkit
+-                        if (dropResources) {
++                        if (legacy) {
++                            var state = blockList.getBlockState(blockPos);
++                            if (config.tripwireBehavior == org.leavesmc.leaves.LeavesConfig.ModifyConfig.MinecraftOLDConfig.TripwireConfig.TripwireBehavior.VANILLA_20) {
++                                suppress.add(blockPos.immutable());
++                            } else if (state.is(Blocks.TRIPWIRE)) {
++                                if (state.getValue(net.minecraft.world.level.block.TripWireBlock.DISARMED)) {
++                                    disarmed.add(blockPos.immutable());
++                                }
++                                for (BlockPos anchor : disarmed) {
++                                    if (anchor.getY() == blockPos.getY() && (anchor.getX() == blockPos.getX() || anchor.getZ() == blockPos.getZ())) {
++                                        suppress.add(blockPos.immutable());
++                                        break;
++                                    }
++                                }
++                            }
++                        } else if (dropResources) {
+                             blockList.destroyBlock(blockPos, true, null); // CraftBukkit
+                         }
+ 
+@@ -58,7 +81,13 @@ public record EndPlatformFeature() implements Feature {
+             if (portalEvent.isCancelled()) return;
+         }
+ 
+-        if (dropResources) {
++        if (legacy) {
++            for (var snapshot : blockList.getSnapshotBlocks()) {
++                BlockPos target = snapshot.getPosition();
++                newLevel.destroyBlock(target, !suppress.contains(target), null);
++            }
++            blockList.placeBlocks();
++        } else if (dropResources) {
+             blockList.placeBlocks(state -> newLevel.destroyBlock(state.getPosition(), true, null));
+         } else {
+             blockList.placeBlocks();
