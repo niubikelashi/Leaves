@@ -78,13 +78,18 @@ public class UniversalCodec {
 
     public RegistryFriendlyByteBuf encode(Packet<?> packet, boolean isConfigStage) {
         RegistryFriendlyByteBuf buf = BUF_FACTORY.get();
-        if (packet instanceof ClientboundCustomPayloadPacket payloadPacket) {
-            StreamCodec codec = isConfigStage ? ClientboundCustomPayloadPacket.CONFIG_STREAM_CODEC : ClientboundCustomPayloadPacket.GAMEPLAY_STREAM_CODEC;
-            codec.encode(buf, payloadPacket);
+        try {
+            if (packet instanceof ClientboundCustomPayloadPacket payloadPacket) {
+                StreamCodec codec = isConfigStage ? ClientboundCustomPayloadPacket.CONFIG_STREAM_CODEC : ClientboundCustomPayloadPacket.GAMEPLAY_STREAM_CODEC;
+                codec.encode(buf, payloadPacket);
+            } else {
+                CODEC_MAP.get(TYPE_MAP.get(packet.type())).encode(buf, packet);
+            }
             return buf;
+        } catch (RuntimeException | Error ex) {
+            buf.release();
+            throw ex;
         }
-        CODEC_MAP.get(TYPE_MAP.get(packet.type())).encode(buf, packet);
-        return buf;
     }
 
     public Packet<?> decode(PacketType type, RegistryFriendlyByteBuf buf, boolean isConfigStage) {
