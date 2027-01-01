@@ -3,7 +3,12 @@ package org.leavesmc.leaves.protocol;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.world.phys.BlockHitResult;
+import org.leavesmc.leaves.LeavesConfig;
+import org.leavesmc.leaves.LeavesConfig.ProtocolConfig.AlternativePlaceType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.piston.PistonBaseBlock;
@@ -22,9 +27,50 @@ import java.util.Objects;
 
 public class CarpetAlternativeBlockPlacement {
 
+    private static final class PlacementHit extends BlockHitResult {
+        final int offset;
+
+        PlacementHit(BlockHitResult hit, int offset) {
+            super(hit.getLocation().subtract(offset, 0, 0), hit.getDirection(), hit.getBlockPos(), hit.isInside(), hit.isWorldBorderHit());
+            this.offset = offset;
+        }
+    }
+
+    public static BlockHitResult decodeHit(BlockHitResult hit, ItemStack stack) {
+        AlternativePlaceType mode = LeavesConfig.protocol.alternativeBlockPlacement;
+        if (mode == AlternativePlaceType.NONE || !LeavesConfig.modify.disableDistanceCheckForUseItem
+            || !(stack.getItem() instanceof BlockItem) || hit.getType() != BlockHitResult.Type.BLOCK
+            || hit.isWorldBorderHit() || !hit.getLocation().isFinite()) return hit;
+        // Both protocols reserve bit zero. Only strip whole even offsets; Paper still validates
+        // every axis, reach and the clicked block, and plugins see the physical hit, not flags.
+        double x = hit.getLocation().x - hit.getBlockPos().getX();
+        int offset = (int) x;
+        if (offset < 2 || (offset & 1) != 0 || offset > (mode == AlternativePlaceType.LITEMATICA ? 4096 : 142)) return hit;
+        int code = (offset - 2) / 2;
+        if (mode != AlternativePlaceType.LITEMATICA && (code & 15) > 6) return hit;
+        return new PlacementHit(hit, offset);
+    }
+
+    public static Vec3 protocolHit(BlockPlaceContext context) {
+        Vec3 physical = context.getClickLocation();
+        return context.leavesPlacementHit() instanceof PlacementHit hit ? physical.add(hit.offset, 0, 0) : physical;
+    }
+
+    @Nullable
+    public static BlockState placementState(Block block, BlockPlaceContext context) {
+        BlockState vanilla = block.getStateForPlacement(context);
+        if (vanilla == null || context.getPlayer() == null || !(context.leavesPlacementHit() instanceof PlacementHit)) return vanilla;
+        return switch (LeavesConfig.protocol.alternativeBlockPlacement) {
+            case NONE -> vanilla;
+            case CARPET -> Objects.requireNonNullElse(alternativeBlockPlacement(block, context), vanilla);
+            case CARPET_FIX -> Objects.requireNonNullElse(alternativeBlockPlacementFix(block, context), vanilla);
+            case LITEMATICA -> LitematicaEasyPlaceProtocol.applyPlacementProtocol(vanilla, context);
+        };
+    }
+
     @Nullable
     public static BlockState alternativeBlockPlacement(@NotNull Block block, @NotNull BlockPlaceContext context) {
-        Vec3 hitPos = context.getClickLocation();
+        Vec3 hitPos = protocolHit(context);
         BlockPos blockPos = context.getClickedPos();
         double relativeHitX = hitPos.x - blockPos.getX();
         BlockState state = block.getStateForPlacement(context);
@@ -94,7 +140,7 @@ public class CarpetAlternativeBlockPlacement {
     @Nullable
     public static BlockState alternativeBlockPlacementFix(Block block, @NotNull BlockPlaceContext context) {
         Direction facing;
-        Vec3 vec3d = context.getClickLocation();
+        Vec3 vec3d = protocolHit(context);
         BlockPos pos = context.getClickedPos();
         double hitX = vec3d.x - pos.getX();
         if (hitX < 2) {
@@ -136,7 +182,9 @@ public class CarpetAlternativeBlockPlacement {
         } else if (block instanceof PistonBaseBlock) {
             return block.defaultBlockState().setValue(DirectionalBlock.FACING, Direction.from3DDataValue(code)).setValue(PistonBaseBlock.EXTENDED, Boolean.FALSE);
         } else if (block instanceof StairBlock) {
-            return Objects.requireNonNull(block.getStateForPlacement(context)).setValue(StairBlock.FACING, Direction.from3DDataValue(code % 16)).setValue(StairBlock.HALF, (hitX >= 16) ? Half.TOP : Half.BOTTOM);
+            Direction direction = Direction.from3DDataValue(code % 16);
+            if (!StairBlock.FACING.getPossibleValues().contains(direction)) return null;
+            return Objects.requireNonNull(block.getStateForPlacement(context)).setValue(StairBlock.FACING, direction).setValue(StairBlock.HALF, (hitX >= 16) ? Half.TOP : Half.BOTTOM);
         }
         return null;
     }
