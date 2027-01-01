@@ -90,6 +90,10 @@ public final class LeavesConfig {
         GlobalConfigManager.init();
 
         LeavesCommand.INSTANCE.register();
+        if (org.bukkit.Bukkit.getCommandMap().getCommand("leaves:bot") == null) {
+            org.leavesmc.leaves.bot.agent.Actions.registerAll();
+            org.bukkit.Bukkit.getCommandMap().register("leaves", new org.leavesmc.leaves.bot.BotCommand());
+        }
         org.leavesmc.leaves.util.LeavesUpdateHelper.init();
     }
 
@@ -212,7 +216,16 @@ public final class LeavesConfig {
                 @GlobalConfig("spawn-phantom")
                 public boolean canSpawnPhantom = false;
 
-                // Leaves - 26.2 compat: tick-type 与 bot simulation-distance 依赖 ServerBot，随 bot 特性延期（docs/deferred-26.2/REMOVED-FEATURES.md）
+                @TransferConfig("modify.fakeplayer.tick-type")
+                @GlobalConfig("tick-type")
+                public org.leavesmc.leaves.bot.ServerBot.TickType tickType = org.leavesmc.leaves.bot.ServerBot.TickType.NETWORK;
+
+                @GlobalConfig("simulation-distance")
+                private int simulationDistance = -1;
+
+                public int getSimulationDistance(org.leavesmc.leaves.bot.ServerBot bot) {
+                    return simulationDistance < 2 || simulationDistance > 32 ? bot.getBukkitEntity().getSimulationDistance() : simulationDistance;
+                }
                 @GlobalConfig("enable-locator-bar")
                 public boolean enableLocatorBar = false;
             }
