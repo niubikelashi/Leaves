@@ -140,6 +140,24 @@ public final class ProtocolProbe extends JavaPlugin implements Listener {
                     Arrays.equals(((DiscardedPayload) in.payload()).data(), expected) && Arrays.equals(((DiscardedPayload) out.payload()).data(), expected);
                 check(ok && future.isSuccess() && events == (mode.equals("off") ? 0 : 2), "duplex " + mode + " events=" + events);
             }
+            mode = "observe";
+            LeavesConfig.mics.leavesPacketEvent = true;
+            var body = new FriendlyByteBuf(Unpooled.wrappedBuffer(new byte[]{11, 12}));
+            var wire = ProtocolUtils.decorate(Unpooled.buffer());
+            try {
+                var id = Identifier.parse("probe:body");
+                var payload = new org.leavesmc.leaves.protocol.syncmatica.SyncmaticaPayload(id, body);
+                pipe.writeOutbound(new ClientboundCustomPayloadPacket(payload));
+                ClientboundCustomPayloadPacket forwarded = pipe.readOutbound();
+                ClientboundCustomPayloadPacket.GAMEPLAY_STREAM_CODEC.encode(wire, forwarded);
+                check(wire.readIdentifier().getPath().equals("main") && wire.readIdentifier().equals(id)
+                    && Arrays.equals(io.netty.buffer.ByteBufUtil.getBytes(wire), new byte[]{11, 12}) && body.readerIndex() == 0,
+                    "observing typed payload preserves subsequent wire data");
+            } finally {
+                body.release();
+                wire.release();
+                LeavesConfig.mics.leavesPacketEvent = false;
+            }
             Bukkit.getScheduler().runTask(this, () -> {
                 try {
                     var list = player.level().getServer().getPlayerList();
