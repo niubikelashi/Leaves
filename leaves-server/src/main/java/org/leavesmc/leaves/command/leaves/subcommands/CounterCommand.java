@@ -144,7 +144,7 @@ public class CounterCommand extends LeavesSubcommand {
                 counter.reset(MinecraftServer.getServer());
                 context.getSender().sendMessage(join(spaces(),
                     text("Restarted counter", GRAY),
-                    text(color.getName(), TextColor.color(color.getTextColor()))
+                    text(color.getName(), TextColor.color(org.bukkit.DyeColor.valueOf(color.name()).getColor().asRGB()))
                 ));
                 return true;
             }
