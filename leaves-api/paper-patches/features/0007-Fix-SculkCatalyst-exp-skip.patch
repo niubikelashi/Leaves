@@ -89,4 +89,12 @@ diff --git a/src/main/java/org/bukkit/event/entity/PlayerDeathEvent.java b/src/m
      @NotNull
      @Override
      public Player getEntity() {
+@@ -263,6 +271,7 @@ public class PlayerDeathEvent extends EntityDeathEvent {
+      */
+     public void setShouldDropExperience(boolean doExpDrop) {
+         this.doExpDrop = doExpDrop;
++        this.useApiExpDropStatus = true; // Leaves - explicit plugin override
+     }
+ 
+     /**
 
