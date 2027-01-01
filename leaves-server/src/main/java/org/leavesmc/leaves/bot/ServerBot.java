@@ -587,13 +587,16 @@ public class ServerBot extends ServerPlayer {
 
     private void runAction() {
         if (LeavesConfig.modify.fakeplayer.canUseAction) {
-            this.actions.forEach(action -> action.tryTick(this));
+            this.actions.forEach(action -> {
+                // NETWORK actions can already be queued when a world unloads or bots are disabled.
+                if (LeavesConfig.modify.fakeplayer.enable && !this.isRemoved()) action.tryTick(this);
+            });
             this.actions.removeIf(ServerBotAction::isCancelled);
         }
     }
 
     public boolean addBotAction(ServerBotAction<?> action, CommandSender sender) {
-        if (!LeavesConfig.modify.fakeplayer.canUseAction) {
+        if (!LeavesConfig.modify.fakeplayer.enable || this.isRemoved() || !LeavesConfig.modify.fakeplayer.canUseAction) {
             return false;
         }
 
