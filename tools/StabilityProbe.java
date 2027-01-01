@@ -127,12 +127,20 @@ public final class StabilityProbe extends JavaPlugin implements org.bukkit.event
             if (cancelChange) event.setCancelled(true);
         }
     }
+    private ItemStack physicsSwap;
+    @EventHandler public void physics(org.bukkit.event.block.BlockPhysicsEvent event) {
+        if (physicsSwap != null && event.getSourceBlock().getType() == org.bukkit.Material.SNOW) {
+            replacement = physicsSwap;
+            physicsSwap = null;
+            player.setItemInHand(InteractionHand.MAIN_HAND, replacement);
+        }
+    }
     private void snow(ServerLevel level, BlockPos pos) {
         var config = org.leavesmc.leaves.LeavesConfig.modify;
         boolean saved = config.shaveSnowLayers;
         var layers = net.minecraft.world.level.block.SnowLayerBlock.LAYERS;
         try {
-            for (String mode : List.of("off", "bottom", "pick", "change", "place", "swapCancel", "swap", "plain", "silk", "last")) {
+            for (String mode : List.of("off", "bottom", "pick", "change", "place", "swapCancel", "swap", "physics", "plain", "silk", "last")) {
                 config.shaveSnowLayers = !mode.equals("off");
                 cancelChange = mode.equals("change");
                 cancel = mode.equals("place") || mode.equals("swapCancel");
@@ -146,7 +154,10 @@ public final class StabilityProbe extends JavaPlugin implements org.bukkit.event
                 int p = places, c = changes;
                 var face = mode.equals("bottom") ? Direction.DOWN : Direction.UP;
                 var hit = new BlockHitResult(Vec3.atCenterOf(pos), face, pos, false);
+                boolean physics = mode.equals("physics");
+                physicsSwap = physics ? new ItemStack(Items.DIAMOND_SHOVEL) : null;
                 player.gameMode.useItemOn(player, level, tool, InteractionHand.MAIN_HAND, hit);
+                physicsSwap = null;
                 var state = level.getBlockState(pos);
                 int left = state.isAir() ? 0 : state.is(Blocks.SNOW) ? state.getValue(layers) : -1;
                 var loot = new ArrayList<Item>();
@@ -156,11 +167,12 @@ public final class StabilityProbe extends JavaPlugin implements org.bukkit.event
                     for (int i = 0; i < stack.getCount(); i++) loot.add(stack.getItem());
                     entity.discard();
                 }
-                boolean used = List.of("plain", "silk", "last").contains(mode);
+                boolean used = physics || List.of("plain", "silk", "last").contains(mode);
                 int damage = player.getMainHandItem().getDamageValue();
-                check(left == count - (used ? 1 : 0) && damage == (used ? 1 : 0)
+                check(left == count - (used ? 1 : 0) && damage == (used && !physics ? 1 : 0)
                     && loot.equals(used ? List.of(mode.equals("silk") ? Items.SNOW : Items.SNOWBALL) : List.of())
-                    && (replacement == null || (player.getMainHandItem() == replacement && tool.getDamageValue() == 0))
+                    && (!physics || replacement != null)
+                    && (replacement == null || (player.getMainHandItem() == replacement && tool.getDamageValue() == (physics ? 1 : 0)))
                     && changes - c == (used || cancelChange || cancel || replacement != null ? 1 : 0)
                     && places - p == (used || cancel || replacement != null ? 1 : 0),
                     "snow=" + mode + " left=" + left + " loot=" + loot + " damage=" + damage + " original=" + tool.getDamageValue() + " events=" + (changes-c) + "/" + (places-p));
