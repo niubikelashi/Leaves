@@ -1,0 +1,39 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: compat-bot <compat-bot@localhost>
+Date: Fri, 1 Jan 2027 16:07:59 +0800
+Subject: [PATCH] Restore optional legacy minecart portal turns without adding
+ motion twice
+
+Adapt Leaves 0136 by MC_XiaoHei <xor7xiaohei@gmail.com>.
+
+This patch is Powered by [CPCA](https://github.com/liuyuexiaoyu1/carpet_pc_additon)
+
+This patch is based on the following mixins:
+* "com/pigconnon/carpet_pc_addition/mixin/MinecartMotionFix/EntityMixin.java"
+* "com/pigconnon/carpet_pc_addition/mixin/MinecartMotionFix/NetherPortalBlockMixin.java"
+By: liuyuexiaoyu1
+As part of: CPCA (https://github.com/liuyuexiaoyu1/carpet_pc_additon)
+Licensed under: MIT (https://mit-license.org)
+---
+ net/minecraft/world/level/block/NetherPortalBlock.java | 8 ++++++++
+ 1 file changed, 8 insertions(+)
+
+diff --git a/net/minecraft/world/level/block/NetherPortalBlock.java b/net/minecraft/world/level/block/NetherPortalBlock.java
+index a28e336e35e5cb00c9e4e2e3b3452179819a65dc..26c5727421e815f596a2afde666e7360c983bd39 100644
+--- a/net/minecraft/world/level/block/NetherPortalBlock.java
++++ b/net/minecraft/world/level/block/NetherPortalBlock.java
+@@ -270,6 +270,14 @@ public class NetherPortalBlock extends Block implements Portal {
+             bottomLeft.getZ() + (xAligned ? offsetForward : offsetRight)
+         );
+         Vec3 collisionFreePos = PortalShape.findCollisionFreePosition(targetPos, newLevel, entity, dimensions);
++        if (portalAxis != axis && entity instanceof net.minecraft.world.entity.vehicle.minecart.AbstractMinecart
++            && org.leavesmc.leaves.LeavesConfig.modify.oldMC.oldMinecartMotionBehavior) {
++            // Leaves - legacy minecart turn. Velocity is absolute; relative delta flags would add it twice.
++            Vec3 movement = entity.getDeltaMovement();
++            return new TeleportTransition(
++                newLevel, collisionFreePos, new Vec3(movement.z, movement.y, -movement.x), 0.0F, 0.0F, Relative.ROTATION, postTeleportTransition
++            ).withCause(org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.NETHER_PORTAL);
++        }
+         return new TeleportTransition(
+             newLevel, collisionFreePos, Vec3.ZERO, outputRotation, 0.0F, Relative.union(Relative.DELTA, Relative.ROTATION), postTeleportTransition
+         ).withCause(org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.NETHER_PORTAL); // CraftBukkit
