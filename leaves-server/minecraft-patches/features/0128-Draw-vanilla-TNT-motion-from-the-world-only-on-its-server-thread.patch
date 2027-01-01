@@ -1,0 +1,25 @@
+From 97255678cfe9258f714e135e742a4d9462d20ae4 Mon Sep 17 00:00:00 2001
+From: compat-bot <compat-bot@localhost>
+Date: Fri, 1 Jan 2027 18:39:13 +0800
+Subject: [PATCH] Draw vanilla TNT motion from the world only on its server
+ thread
+
+---
+ net/minecraft/world/entity/item/PrimedTnt.java | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/net/minecraft/world/entity/item/PrimedTnt.java b/net/minecraft/world/entity/item/PrimedTnt.java
+index 5660b4f..7f9da58 100644
+--- a/net/minecraft/world/entity/item/PrimedTnt.java
++++ b/net/minecraft/world/entity/item/PrimedTnt.java
+@@ -72,7 +72,9 @@ public class PrimedTnt extends Entity implements TraceableEntity {
+     public PrimedTnt(final Level level, final double x, final double y, final double z, final @Nullable LivingEntity owner) {
+         this(EntityTypes.TNT, level);
+         this.setPos(x, y, z);
+-        double rot = this.getRandom().nextDouble() * (float) (Math.PI * 2); // Paper - Don't use level random in entity constructors
++        var motionRandom = org.leavesmc.leaves.LeavesConfig.modify.useVanillaRandom && level instanceof net.minecraft.server.level.ServerLevel serverLevel
++            && serverLevel.getServer().isSameThread() ? level.getRandom() : this.random;
++        double rot = motionRandom.nextDouble() * (float) (Math.PI * 2);
+         this.setDeltaMovement(-Math.sin(rot) * 0.02, 0.2F, -Math.cos(rot) * 0.02);
+         this.setFuse(80);
+         this.xo = x;
