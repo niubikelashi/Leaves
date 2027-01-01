@@ -35,17 +35,13 @@ public class InternalBytebufHandler {
     private static final UniversalCodec CODEC = new UniversalCodec();
 
     public static void init() {
-        if (!LeavesConfig.mics.leavesPacketEvent) {
-            return;
-        }
+        // Install once even when disabled so live configuration changes affect existing channels.
         ChannelInitializeListenerHolder.addListener(Key.key("leaves:bytebuf"), channel ->
             channel.pipeline().addBefore("packet_handler", PacketHandler.handlerName, new PacketHandler(channel)));
     }
 
     public static void updatePlayer(ServerPlayer player) {
-        if (!LeavesConfig.mics.leavesPacketEvent) {
-            return;
-        }
+        if (player.connection.connection.channel == null) return;
         try {
             PacketHandler handler = (PacketHandler) player.connection.connection.channel.pipeline().get(PacketHandler.handlerName);
             if (handler == null) {
@@ -72,18 +68,18 @@ public class InternalBytebufHandler {
         }
         boolean isConfigStage = audience.getPlayer() == null;
         WrappedBytebuf bytebuf = new WrappedBytebuf(CODEC.encode(nmsPacket, isConfigStage));
-        bytebuf.takeSnapshot();
-        PacketEvent event = bound == PacketFlow.CLIENTBOUND ? new PacketOutEvent(audience, type, bytebuf) : new PacketInEvent(audience, type, bytebuf);
-        if (!event.callEvent()) {
-            return null;
+        try {
+            bytebuf.takeSnapshot();
+            PacketEvent event = bound == PacketFlow.CLIENTBOUND ? new PacketOutEvent(audience, type, bytebuf) : new PacketInEvent(audience, type, bytebuf);
+            if (!event.callEvent()) return null;
+            WrappedBytebuf newBuf = (WrappedBytebuf) event.getBytebuf();
+            RegistryFriendlyByteBuf registryBuf = newBuf.getRegistryBuf();
+            if (newBuf == bytebuf) registryBuf.readerIndex(0);
+            return newBuf != bytebuf || bytebuf.isDirty() ? CODEC.decode(type, registryBuf, isConfigStage) : nmsPacket;
+        } finally {
+            // Replacements belong to the plugin; only release our temporary event buffer.
+            if (bytebuf.getRegistryBuf().refCnt() > 0) bytebuf.release();
         }
-        WrappedBytebuf newBuf = (WrappedBytebuf) event.getBytebuf();
-        RegistryFriendlyByteBuf registryBuf = newBuf.getRegistryBuf();
-        // Maybe read in the listener? Reset reader index for decode.
-        if (newBuf == bytebuf) {
-            registryBuf.readerIndex(0);
-        }
-        return newBuf != bytebuf || bytebuf.isDirty() ? CODEC.decode(type, registryBuf, isConfigStage) : nmsPacket;
     }
 
     public static void sendPacket(PacketAudience audience, PacketType type, Bytebuf bytebuf) {
@@ -139,12 +135,14 @@ public class InternalBytebufHandler {
                 try {
                     msg = callPacketEvent(audienceHolder.get(), nmsPacket, PacketFlow.CLIENTBOUND);
                 } catch (Throwable t) {
-                    MinecraftServer.LOGGER.error("Error on PacketInEvent.", t);
+                    MinecraftServer.LOGGER.error("Error on PacketOutEvent.", t);
                 }
             }
 
             if (msg != null) {
                 super.write(ctx, msg, promise);
+            } else {
+                promise.trySuccess();
             }
         }
     }
