@@ -90,9 +90,20 @@ public class BotActionsProbe extends JavaPlugin implements Listener {
         if (e.getReason() == BotActionStopEvent.Reason.COMMAND) {
             commandStops.add(e.getActionName() + ":" + (e.getSender() == viewer.getBukkitEntity()));
         }
+        if (watched.contains(e.getActionUUID())) stops.add(e.getActionUUID() + ":" + e.getReason());
+        if (duringStop != null) {
+            var run = duringStop;
+            duringStop = null;
+            run.run();
+        }
         if (denyStop) { e.setCancelled(true); denied++; }
     }
     @EventHandler public void execute(BotActionExecuteEvent e) {
+        if (duringExecute != null) {
+            var run = duringExecute;
+            duringExecute = null;
+            run.run();
+        }
         if (!e.getActionName().equals("jump")) return;
         attempts.add(MinecraftServer.getServer().getTickCount() - origin);
         if (cancel.equals("soft")) e.setCancelled(true);
@@ -136,7 +147,46 @@ public class BotActionsProbe extends JavaPlugin implements Listener {
         cancel = mode;
         start("jump " + args);
     }
+    private final List<UUID> watched = new ArrayList<>(), callbacks = new ArrayList<>();
+    private final List<String> stops = new ArrayList<>();
+    private Runnable duringExecute, duringStop;
+    private void apiStops() {
+        var api = bot.getBukkitEntity();
+        for (boolean all : List.of(false, true)) {
+            after(3, () -> {
+                reset(0);
+                watched.clear(); callbacks.clear(); stops.clear();
+                start("sneak");
+                if (all) start("move forward");
+                for (int i = 0; i < (all ? 2 : 1); i++) {
+                    var current = api.getAction(i);
+                    watched.add(current.getUUID());
+                    current.setOnStop(a -> callbacks.add(((org.leavesmc.leaves.entity.bot.action.BotAction<?>) a).getUUID()));
+                }
+                if (all) api.stopAllActions(); else api.stopAction(0);
+            });
+            after(3, () -> check(size() == 0 && !bot.isShiftKeyDown() && bot.zza == 0 && callbacks.equals(watched)
+                && stops.equals(watched.stream().map(id -> id + ":PLUGIN").toList()),
+                "plugin stop all=" + all + " expected=" + watched + " callbacks=" + callbacks + " events=" + stops));
+        }
+        after(3, () -> {
+            start("sneak"); start("move forward"); start("swim");
+            var survivor = bot.getBotActions().get(2);
+            duringStop = () -> action("stop 0");
+            action("stop 1");
+            check(duringStop == null && size() == 1 && bot.getBotActions().getFirst() == survivor, "stop by identity after listener removed earlier action");
+            reset(0);
+            hands(Material.DIAMOND, Material.EMERALD);
+            duringExecute = () -> { api.stopAction(0); start("sneak"); };
+            start("swap");
+        });
+        after(4, () -> {
+            check(duringExecute == null && size() == 1 && bot.isShiftKeyDown() && holding(Material.DIAMOND, Material.EMERALD), "execute listener replaces swap before effect");
+            reset(0);
+        });
+    }
     private void plan() {
+        apiStops();
         after(30, () -> {
             String missing = command("action Absent start jump");
             check(missing.contains("not in server"), "missing=" + missing);
