@@ -1,0 +1,31 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: compat-bot <compat-bot@localhost>
+Date: Fri, 1 Jan 2027 15:19:08 +0800
+Subject: [PATCH] Share capped major positive gossip while retaining personal
+ trade penalties
+
+---
+ .../world/entity/ai/gossip/GossipContainer.java        | 10 ++++++++++
+ 1 file changed, 10 insertions(+)
+
+diff --git a/net/minecraft/world/entity/ai/gossip/GossipContainer.java b/net/minecraft/world/entity/ai/gossip/GossipContainer.java
+index 62a9f3509ad7d6a506012a396a1902cfef969c0c..b68d4fc63219a5d1282c51e8f63ab5bb96387515 100644
+--- a/net/minecraft/world/entity/ai/gossip/GossipContainer.java
++++ b/net/minecraft/world/entity/ai/gossip/GossipContainer.java
+@@ -121,6 +121,16 @@ public class GossipContainer {
+ 
+     public int getReputation(final UUID entity, final Predicate<GossipType> types) {
+         GossipContainer.EntityGossips entry = this.gossips.get(entity);
++        GossipType cure = GossipType.MAJOR_POSITIVE;
++        if (org.leavesmc.leaves.LeavesConfig.modify.sharedVillagerDiscounts && types.test(cure)) {
++            int personal = entry == null ? 0 : entry.weightedValue(type -> type != cure && types.test(type));
++            int shared = 0;
++            for (EntityGossips other : this.gossips.values()) {
++                shared += other.entries.getOrDefault(cure, 0);
++                if (shared >= cure.max) return personal + cure.max * cure.weight;
++            }
++            return personal + shared * cure.weight;
++        }
+         return entry != null ? entry.weightedValue(types) : 0;
+     }
+ 
