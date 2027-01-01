@@ -1,0 +1,100 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves <leaves@localhost>
+Date: Fri, 1 Jan 2027 13:10:00 +0800
+Subject: [PATCH] Restore protocol lifecycle and custom payload routing
+
+
+diff --git a/net/minecraft/network/protocol/common/custom/CustomPacketPayload.java b/net/minecraft/network/protocol/common/custom/CustomPacketPayload.java
+--- a/net/minecraft/network/protocol/common/custom/CustomPacketPayload.java
++++ b/net/minecraft/network/protocol/common/custom/CustomPacketPayload.java
+@@ -40,6 +40,10 @@
+ 
+             @Override
+             public void encode(final B output, final CustomPacketPayload value) {
++                if (value instanceof org.leavesmc.leaves.protocol.core.LeavesCustomPayload leaves) {
++                    org.leavesmc.leaves.protocol.core.LeavesProtocolManager.encode(output, leaves);
++                    return;
++                }
+                 this.writeCap(output, value.type(), value);
+             }
+ 
+diff --git a/net/minecraft/server/network/ServerCommonPacketListenerImpl.java b/net/minecraft/server/network/ServerCommonPacketListenerImpl.java
+--- a/net/minecraft/server/network/ServerCommonPacketListenerImpl.java
++++ b/net/minecraft/server/network/ServerCommonPacketListenerImpl.java
+@@ -202,6 +202,11 @@
+                 this.debugInfo.appendModInfo(ModListPayload.STREAM_CODEC.decode(io.netty.buffer.Unpooled.wrappedBuffer(data)).entries());
+             }
+ 
++            // Decode only after Paper's bounded wire codec, thread hop and reserved channels.
++            if (!identifier.getNamespace().equals("minecraft") && org.leavesmc.leaves.protocol.core.LeavesProtocolManager.dispatch(
++                org.leavesmc.leaves.protocol.core.ProtocolUtils.createSelector(this), identifier, data)) {
++                return;
++            }
+             this.cserver.getMessenger().dispatchIncomingMessage(paperConnection(), identifier.toString(), data);
+         } catch (final Exception e) {
+             LOGGER.error("Couldn't handle custom payload on channel {}", identifier, e);
+@@ -228,6 +233,7 @@
+         final String channel = new String(data, from, length, java.nio.charset.StandardCharsets.US_ASCII);
+         if (register) {
+             bridge.addChannel(channel);
++            org.leavesmc.leaves.protocol.core.LeavesProtocolManager.handleMinecraftRegister(channel, org.leavesmc.leaves.protocol.core.ProtocolUtils.createSelector(this));
+         } else {
+             bridge.removeChannel(channel);
+         }
+diff --git a/net/minecraft/server/players/PlayerList.java b/net/minecraft/server/players/PlayerList.java
+--- a/net/minecraft/server/players/PlayerList.java
++++ b/net/minecraft/server/players/PlayerList.java
+@@ -173,6 +173,7 @@
+             GameProtocols.SERVERBOUND_TEMPLATE.bind(RegistryFriendlyByteBuf.decorator(this.server.registryAccess()), playerConnection), playerConnection
+         );
+         playerConnection.suspendFlushing();
++        org.leavesmc.leaves.bytebuf.internal.InternalBytebufHandler.updatePlayer(player);
+         GameRules gameRules = level.getGameRules();
+         boolean immediateRespawn = gameRules.get(GameRules.IMMEDIATE_RESPAWN);
+         boolean reducedDebugInfo = gameRules.get(GameRules.REDUCED_DEBUG_INFO);
+@@ -248,6 +249,7 @@
+             return;
+         }
+ 
++        org.leavesmc.leaves.protocol.core.LeavesProtocolManager.handlePlayerJoin(player);
+         final net.kyori.adventure.text.Component jm = playerJoinEvent.joinMessage();
+ 
+             // Leaves start - bot support
+@@ -451,6 +453,7 @@
+     public net.kyori.adventure.text.@Nullable Component remove(final ServerPlayer player, final net.kyori.adventure.text.@Nullable Component leaveMessage) {
+         // Paper end - Fix kick event leave message not being sent
+         ServerLevel level = player.level();
++        org.leavesmc.leaves.protocol.core.LeavesProtocolManager.handlePlayerLeave(player);
+         player.awardStat(Stats.LEAVE_GAME);
+         // CraftBukkit start - Quitting must be before we do final save of data, in case plugins need to modify it
+         // See SPIGOT-5799, SPIGOT-6145
+@@ -1321,6 +1324,7 @@
+         this.reloadAdvancementData();
+         this.reloadTagData();
+         this.reloadRecipes();
++        org.leavesmc.leaves.protocol.core.LeavesProtocolManager.handleDataPackReload();
+     }
+     public void reloadAdvancementData() {
+         // Paper end - API for updating recipes on clients
+diff --git a/net/minecraft/server/MinecraftServer.java b/net/minecraft/server/MinecraftServer.java
+--- a/net/minecraft/server/MinecraftServer.java
++++ b/net/minecraft/server/MinecraftServer.java
+@@ -1842,6 +1842,7 @@
+         }
+ 
+         profiler.popPush("server gui refresh");
++        org.leavesmc.leaves.protocol.core.LeavesProtocolManager.handleTick(this.tickCount);
+ 
+         for (Runnable tickable : this.tickables) {
+             tickable.run();
+diff --git a/net/minecraft/server/dedicated/DedicatedServer.java b/net/minecraft/server/dedicated/DedicatedServer.java
+--- a/net/minecraft/server/dedicated/DedicatedServer.java
++++ b/net/minecraft/server/dedicated/DedicatedServer.java
+@@ -243,6 +243,7 @@
+         this.setPlayerList(new DedicatedPlayerList(this, this.registries(), this.playerDataStorage));
+         // Spigot end
+         org.leavesmc.leaves.LeavesConfig.init((java.io.File) this.options.valueOf("leaves-settings"));
++        org.leavesmc.leaves.bytebuf.internal.InternalBytebufHandler.init();
+         this.setBotList(new org.leavesmc.leaves.bot.BotList(this));
+         this.getBotList().loadBotInfo();
+         this.server.spark.enableEarlyIfRequested(); // Paper - spark
