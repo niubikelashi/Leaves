@@ -7,6 +7,9 @@ import net.minecraft.network.protocol.common.*;
 import net.minecraft.server.level.*;
 import net.minecraft.server.network.*;
 import org.bukkit.Bukkit;
+import org.leavesmc.leaves.event.player.UpdateSuppressionEvent;
+import org.leavesmc.leaves.util.UpdateSuppressionException;
+import net.minecraft.world.level.block.Blocks;
 import org.bukkit.command.*;
 import org.bukkit.craftbukkit.CraftWorld;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -38,6 +41,23 @@ public final class StabilityProbe extends JavaPlugin implements org.bukkit.event
         }
     }
     private ServerPlayer player;
+    private final List<UpdateSuppressionEvent> notices = new ArrayList<>();
+    @EventHandler public void suppression(UpdateSuppressionEvent event) { notices.add(event); }
+    private void testNotice(ServerLevel level) {
+        var pos = new BlockPos.MutableBlockPos(6, 125, 4);
+        var missing = new UpdateSuppressionException(null, null, null, null, fault);
+        missing.provideBlock(level, pos, Blocks.DIRT);
+        var supplied = new UpdateSuppressionException(pos, level, Blocks.DIRT, player, fault);
+        pos.set(9, 90, 9);
+        supplied.provideBlock(level.getServer().getLevel(net.minecraft.world.level.Level.NETHER), pos, Blocks.CLAY);
+        for (var notice : List.of(missing, supplied)) {
+            check(notice.getMessage().contains("from DIRT at [x:6,y:125,z:4] in minecraft:overworld"), notice.getMessage());
+            notice.consume();
+        }
+        check(notices.size() == 2 && notices.getFirst().getPlayer() == null && notices.getLast().getPlayer() == player.getBukkitEntity()
+            && notices.stream().allMatch(e -> e.getThrowable() == fault && e.getMaterial() == org.bukkit.Material.DIRT
+                && new org.bukkit.Location(level.getWorld(), 6, 125, 4).equals(e.getPosition())), "suppression event payload count=" + notices.size());
+    }
     private boolean cancel, inject, nest, inside;
     private final List<String> batches = new ArrayList<>();
     private final RuntimeException fault = new IllegalStateException("probe break failure");
@@ -167,6 +187,7 @@ public final class StabilityProbe extends JavaPlugin implements org.bukkit.event
             list.placeNewPlayer(new Link(pipe), player, CommonListenerCookie.createInitial(profile,false));
             Bukkit.getPluginManager().registerEvents(this,this);
             test(level);
+            testNotice(level);
         } catch (Throwable t) { t.printStackTrace(); failed = true; }
         finally {
             org.bukkit.event.HandlerList.unregisterAll((org.bukkit.event.Listener)this);
