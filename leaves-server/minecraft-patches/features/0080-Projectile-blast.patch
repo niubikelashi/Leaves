@@ -1,0 +1,25 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: compat-bot <compat-bot@localhost>
+Date: Fri, 1 Jan 2027 16:07:59 +0800
+Subject: [PATCH] Restore direct blast impulses for projectiles under Paper
+ safeguards
+
+Adapt Leaves 0126 by MC_XiaoHei <xor7xiaohei@gmail.com>.
+---
+ net/minecraft/world/level/ServerExplosion.java | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/net/minecraft/world/level/ServerExplosion.java b/net/minecraft/world/level/ServerExplosion.java
+index 6c771812eb45fd1bab90bf49d16fa284d401de4c..d33f6fa8e12033b7995dbb2a83779155b1ccfb3f 100644
+--- a/net/minecraft/world/level/ServerExplosion.java
++++ b/net/minecraft/world/level/ServerExplosion.java
+@@ -538,6 +538,9 @@ public class ServerExplosion implements Explosion {
+                                 if (entity.canSimulateMovement()) {
+                                     entity.pushFromExplosion(knockback);
+                                 }
++                            } else if (entity instanceof Projectile && org.leavesmc.leaves.LeavesConfig.modify.oldMC.oldProjectileExplosionBehavior) {
++                                // Leaves - older projectiles took blast velocity directly, even when embedded.
++                                if (knockback.isFinite()) entity.setDeltaMovement(entity.getDeltaMovement().add(knockback));
+                             } else {
+                                 entity.pushFromExplosion(knockback);
+                             }
