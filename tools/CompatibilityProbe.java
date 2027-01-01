@@ -17,7 +17,11 @@ import org.leavesmc.leaves.LeavesConfig;
 import org.leavesmc.leaves.bot.ServerBotPacketListenerImpl.BotConnection;
 import org.leavesmc.leaves.protocol.core.ProtocolUtils;
 
-public final class CompatibilityProbe extends JavaPlugin {
+public final class CompatibilityProbe extends JavaPlugin implements org.bukkit.event.Listener {
+    private final Map<String,String> joined = new HashMap<>();
+    @org.bukkit.event.EventHandler public void join(org.bukkit.event.player.PlayerJoinEvent event) {
+        joined.put(event.getPlayer().getName(), net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(event.getPlayer().displayName()));
+    }
     private boolean failed;
     private void check(boolean ok, String what) {
         if (!ok) failed = true;
@@ -41,17 +45,31 @@ public final class CompatibilityProbe extends JavaPlugin {
         var board = level.getServer().getScoreboard();
         var team = board.addPlayerTeam("compat");
         team.setPlayerPrefix(net.minecraft.network.chat.Component.literal("[A]"));
-        board.addPlayerToTeam(profile.name(), team);
+        var custom = new GameProfile(UUID.randomUUID(), "NamedProbe");
+        var customPipe = new EmbeddedChannel();
+        var option = org.leavesmc.leaves.config.GlobalConfigManager.getVerifiedConfig("fix.vanilla-display-name");
+        Bukkit.getPluginManager().registerEvents(this, this);
         var pipe = new EmbeddedChannel();
         try {
             var player = new ServerPlayer(level.getServer(), level, profile, ClientInformation.createDefault());
+            board.addPlayerToTeam(custom.name(), team);
+            var named = new ServerPlayer(level.getServer(), level, custom, ClientInformation.createDefault());
+            check(named.getBukkitEntity().getDisplayName().contains("[A]NamedProbe"), "initial team before registration");
+            named.getBukkitEntity().setDisplayName("Explicit");
+            named.setPos(6,125,4);
+            board.addPlayerToTeam(profile.name(), team);
+            team.setPlayerPrefix(net.minecraft.network.chat.Component.literal("[Late]"));
+            level.getServer().getPlayerList().placeNewPlayer(new Link(customPipe), named, CommonListenerCookie.createInitial(custom, false));
             var link = new Link(pipe);
             var cookie = CommonListenerCookie.createInitial(profile, false);
             player.setPos(4, 125, 4);
             level.getServer().getPlayerList().placeNewPlayer(link, player, cookie);
             var api = player.getBukkitEntity();
             var plain = net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText();
-            check(plain.serialize(api.displayName()).equals("[A]CompatProbe"), "initial team");
+            check("[Late]CompatProbe".equals(joined.get(profile.name())), "late team at join="+joined.get(profile.name()));
+            check("Explicit".equals(joined.get(custom.name())), "plugin name at join="+joined.get(custom.name()));
+            check(plain.serialize(api.displayName()).equals("[Late]CompatProbe"), "late team after join");
+            team.setPlayerPrefix(net.minecraft.network.chat.Component.literal("[A]"));
             board.removePlayerFromTeam(profile.name(), team);
             check(plain.serialize(api.displayName()).equals(profile.name()), "leave team");
             board.addPlayerToTeam(profile.name(), team);
@@ -71,9 +89,12 @@ public final class CompatibilityProbe extends JavaPlugin {
             check(api.getDisplayName().contains("[B]"), "bulk join legacy");
             team.setPlayerPrefix(net.minecraft.network.chat.Component.literal("[C]"));
             check(plain.serialize(api.displayName()).equals("[C]CompatProbe"), "prefix refresh");
-            LeavesConfig.fix.vanillaDisplayName = false;
-            api.displayName(null);
-            check(plain.serialize(api.displayName()).equals(profile.name()), "disabled");
+            option.set("false");
+            check(!LeavesConfig.fix.vanillaDisplayName && plain.serialize(api.displayName()).equals(profile.name()), "validator disabled");
+            check(plain.serialize(named.getBukkitEntity().displayName()).equals("Explicit"), "plugin while disabled");
+            option.set("true");
+            check(LeavesConfig.fix.vanillaDisplayName && plain.serialize(api.displayName()).equals("[C]CompatProbe"), "validator enabled");
+            check(plain.serialize(named.getBukkitEntity().displayName()).equals("Explicit"), "plugin after enable");
             var listener = player.connection;
             cookie.keepAlive().lastKeepAliveTx = System.nanoTime() - 2_000_000_000L;
             var ping = ServerCommonPacketListenerImpl.class.getDeclaredMethod("keepConnectionAlive");
@@ -93,11 +114,15 @@ public final class CompatibilityProbe extends JavaPlugin {
                 check(registry.size() > 0 && codec.decode(buf).equals(subscriptions) && !buf.isReadable(), "subscription roundtrip " + registry.size());
             } finally { buf.release(); }
         } finally {
-            LeavesConfig.fix.vanillaDisplayName = true;
+            org.bukkit.event.HandlerList.unregisterAll((org.bukkit.event.Listener)this);
+            if (!LeavesConfig.fix.vanillaDisplayName) option.set("true");
             board.removePlayerTeam(team);
             var players = level.getServer().getPlayerList();
             var online = players.getPlayer(profile.id());
             if (online != null) players.remove(online);
+            var other = players.getPlayer(custom.id());
+            if (other != null) players.remove(other);
+            customPipe.finishAndReleaseAll();
             pipe.finishAndReleaseAll();
         }
     }
