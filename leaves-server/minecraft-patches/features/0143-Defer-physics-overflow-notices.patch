@@ -1,0 +1,89 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: compat-bot <compat-bot@localhost>
+Date: Fri, 1 Jan 2027 23:06:00 +0800
+Subject: [PATCH] Defer bounded physics overflow notices until the world tick unwinds
+
+---
+diff --git a/net/minecraft/world/level/Level.java b/net/minecraft/world/level/Level.java
+--- a/net/minecraft/world/level/Level.java
++++ b/net/minecraft/world/level/Level.java
+@@ -168,6 +168,35 @@
+     // Paper end - add paper world config
+ 
+     public static @Nullable BlockPos lastPhysicsProblem; // Spigot
++    // Leaves - no plugin callbacks, logging or exception construction on an exhausted stack.
++    private @Nullable StackOverflowError leavesOverflow;
++    private @Nullable BlockPos leavesOverflowPos;
++    private @Nullable Block leavesOverflowBlock;
++    private boolean leavesReportingOverflow;
++
++    public final void leavesRecordOverflow(BlockPos snapshot, Block source, StackOverflowError error) {
++        if (this.thread == Thread.currentThread() && this.leavesOverflow == null && !this.leavesReportingOverflow
++            && org.leavesmc.leaves.LeavesConfig.modify.updateSuppressionCrashFix) {
++            this.leavesOverflowPos = snapshot;
++            this.leavesOverflowBlock = source;
++            this.leavesOverflow = error;
++        }
++    }
++
++    public final void leavesFlushOverflow() {
++        if (this.leavesOverflow == null || this.leavesReportingOverflow || this.thread != Thread.currentThread()) return;
++        this.leavesReportingOverflow = true;
++        try {
++            if (org.leavesmc.leaves.LeavesConfig.modify.updateSuppressionCrashFix) {
++                new org.leavesmc.leaves.util.UpdateSuppressionException(this.leavesOverflowPos, this, this.leavesOverflowBlock, null, this.leavesOverflow).consume();
++            }
++        } finally {
++            this.leavesOverflow = null;
++            this.leavesOverflowPos = null;
++            this.leavesOverflowBlock = null;
++            this.leavesReportingOverflow = false;
++        }
++    }
+     public final Map<ServerExplosion.CacheKey, Float> explosionDensityCache = new java.util.HashMap<>(); // Paper - Optimize explosions
+     public java.util.ArrayDeque<net.minecraft.world.level.block.RedstoneTorchBlock.Toggle> redstoneUpdateInfos; // Paper - Faster redstone torch rapid clock removal; Move from Map in BlockRedstoneTorch to here
+ 
+@@ -1130,7 +1159,13 @@
+             try {
+                 this.notifyAndUpdatePhysics(pos, chunk, oldState, blockState, newState, updateFlags, updateLimit);
+             } catch (StackOverflowError ex) {
+-                Level.lastPhysicsProblem = pos.immutable();
++                BlockPos snapshot = pos.immutable();
++                Level.lastPhysicsProblem = snapshot;
++                try {
++                    this.leavesRecordOverflow(snapshot, blockState.getBlock(), ex);
++                } catch (StackOverflowError exhausted) {
++                    // The optional notification must not defeat Spigot's recovery.
++                }
+             }
+             // Spigot end
+         }
+diff --git a/net/minecraft/world/level/redstone/NeighborUpdater.java b/net/minecraft/world/level/redstone/NeighborUpdater.java
+--- a/net/minecraft/world/level/redstone/NeighborUpdater.java
++++ b/net/minecraft/world/level/redstone/NeighborUpdater.java
+@@ -87,7 +87,13 @@
+             state.handleNeighborChanged(level, pos, changedBlock, orientation, movedByPiston);
+             // Spigot start
+         } catch (StackOverflowError ex) {
+-            level.lastPhysicsProblem = pos.immutable();
++            BlockPos snapshot = pos.immutable();
++            Level.lastPhysicsProblem = snapshot;
++            try {
++                level.leavesRecordOverflow(snapshot, changedBlock, ex);
++            } catch (StackOverflowError exhausted) {
++                // The optional notification must not defeat Spigot's recovery.
++            }
+             // Spigot end
+         } catch (Throwable t) {
+             CrashReport report = CrashReport.forThrowable(t, "Exception while updating neighbours");
+diff --git a/net/minecraft/server/MinecraftServer.java b/net/minecraft/server/MinecraftServer.java
+--- a/net/minecraft/server/MinecraftServer.java
++++ b/net/minecraft/server/MinecraftServer.java
+@@ -1820,6 +1820,7 @@
+ 
+             try {
+                 level.tick(haveTime);
++                level.leavesFlushOverflow(); // Leaves - one notice per world tick, after physics unwinds
+             } catch (Throwable t) {
+                 CrashReport report = CrashReport.forThrowable(t, "Exception ticking world");
+                 level.fillReportDetails(report);
