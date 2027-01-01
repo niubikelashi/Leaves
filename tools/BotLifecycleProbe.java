@@ -25,6 +25,51 @@ public class BotLifecycleProbe extends JavaPlugin implements Listener {
     private Map<UUID, ServerPlayer> ids;
     private Map<String, ServerPlayer> names;
     private boolean failed, cancelledCreate, cancelledRemove, veto = true;
+    private boolean denyOpen, opened;
+    @EventHandler public void inventory(BotInventoryOpenEvent e) {
+        opened = true;
+        if (denyOpen) e.setCancelled(true);
+    }
+    private void controls(Player revoked, Player gone, Runnable next) {
+        var flags = LeavesConfig.modify.fakeplayer;
+        flags.canOpenInventory = true;
+        var player = ids.get(revoked.getUniqueId());
+        var bot = org.leavesmc.leaves.bot.BotList.INSTANCE.getBotByName("Access");
+        Runnable interact = () -> bot.interact(player, net.minecraft.world.InteractionHand.MAIN_HAND, net.minecraft.world.phys.Vec3.ZERO);
+        interact.run();
+        check("inventoryDenied", player.containerMenu == player.inventoryMenu && !opened);
+        player.closeContainer();
+        var grant = revoked.addAttachment(this, ROOT, true);
+        denyOpen = true;
+        opened = false;
+        interact.run();
+        check("inventoryVeto", opened && player.containerMenu == player.inventoryMenu);
+        denyOpen = false;
+        interact.run();
+        var menu = player.containerMenu;
+        check("inventoryOpen", menu != player.inventoryMenu && menu.stillValid(player));
+        flags.canOpenInventory = false;
+        check("inventoryToggle", !menu.stillValid(player));
+        flags.canOpenInventory = true;
+        Bukkit.dispatchCommand(revoked, "bot remove Access 0 0 1");
+        grant.remove();
+        check("inventoryRevoke", !menu.stillValid(player));
+        player.closeContainer();
+        Bukkit.dispatchCommand(gone, "bot remove Operator 0 0 1");
+        offline(gone);
+        later(() -> {
+            check("removeRevoke", present("Access"));
+            check("removeOffline", present("Operator"));
+            Bukkit.dispatchCommand(actor, "bot remove Worker 0 0 1");
+            flags.enable = false;
+            later(() -> {
+                flags.enable = true;
+                check("removeDisabled", present("Worker"));
+                offline(revoked);
+                next.run();
+            }, 30);
+        }, 30);
+    }
     private Player actor;
     private World extra;
     private static final String ROOT = "bukkit.command.bot";
@@ -117,7 +162,7 @@ public class BotLifecycleProbe extends JavaPlugin implements Listener {
                 Bukkit.dispatchCommand(sender, "bot create Worker Worker world 524.5 70 512.5");
                 Bukkit.dispatchCommand(sender, "bot create Abroad Abroad probe_extra 20 70 20");
                 later(() -> {
-                    offline(revoked);
+
                     check("ordinary", !present("Denied"));
                     check("childOnly", !present("Child"));
                     check("collision", !present("Fixture"));
@@ -129,6 +174,9 @@ public class BotLifecycleProbe extends JavaPlugin implements Listener {
                     later(() -> {
                         check("removeVeto", cancelledRemove && present("Access"));
                         veto = false;
+                        var departing = online("Leaving");
+                        departing.addAttachment(this, ROOT, true);
+                        controls(revoked, departing, () -> {
                         check("extra", present("Abroad") && Bukkit.getBotManager().getBot("Abroad").getWorld() == extra);
                         check("unload", Bukkit.unloadWorld(extra, false) && !present("Abroad"));
                         var target = world.getBlockAt(524,71,514);
@@ -148,6 +196,7 @@ public class BotLifecycleProbe extends JavaPlugin implements Listener {
                             Bukkit.dispatchCommand(actor, "bot create Reenabled");
                             later(() -> finish(present("Reenabled") && !present("Stale") && !present("Pending") && !present("Blocked")), 100);
                         }, 100);
+                        });
                     }, 10);
                 }, 100);
             }, 100);
