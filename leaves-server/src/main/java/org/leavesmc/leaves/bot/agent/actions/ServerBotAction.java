@@ -130,7 +130,10 @@ public abstract class ServerBotAction<E extends ServerBotAction<E>> {
     }
 
     public void stop(@NotNull ServerBot bot, BotActionStopEvent.Reason reason) {
-        new BotActionStopEvent(bot.getBukkitEntity(), this.name, this.uuid, reason, null).callEvent();
+        // BotActionCommand already fired the cancellable event with the actual sender.
+        if (reason != BotActionStopEvent.Reason.COMMAND) {
+            new BotActionStopEvent(bot.getBukkitEntity(), this.name, this.uuid, reason, null).callEvent();
+        }
         this.setCancelled(true);
         if (this.onStop != null) {
             this.onStop.accept((E) this);
