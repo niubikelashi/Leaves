@@ -109,6 +109,10 @@ public class BotDataStorage implements IPlayerDataStorage {
         });
     }
 
+    boolean reserved(String raw) {
+        return this.savedBotList.contains(raw) || Files.exists(this.botDir.toPath().resolve(BotUtil.getBotUUID(raw) + ".dat"));
+    }
+
     void consume(String raw) {
         CompoundTag updated = this.savedBotList.copy();
         updated.remove(raw);
