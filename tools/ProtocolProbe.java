@@ -114,6 +114,18 @@ public final class ProtocolProbe extends JavaPlugin implements Listener {
             check(decoded.data().refCnt() == 0, "borrowed payload released consume=" + consume);
             if (decoded.data().refCnt() > 0) decoded.data().release();
         }
+        long session = UUID.randomUUID().getMostSignificantBits();
+        var first = new FriendlyByteBuf(Unpooled.wrappedBuffer(new byte[]{3, 5}));
+        var last = new FriendlyByteBuf(Unpooled.wrappedBuffer(new byte[]{6, 7}));
+        try {
+            check(org.leavesmc.leaves.protocol.servux.PacketSplitter.receive(session, first) == null, "split body incomplete");
+        } finally { first.release(); }
+        FriendlyByteBuf assembled;
+        try { assembled = org.leavesmc.leaves.protocol.servux.PacketSplitter.receive(session, last); }
+        finally { last.release(); }
+        try {
+            check(Arrays.equals(io.netty.buffer.ByteBufUtil.getBytes(assembled), new byte[]{5, 6, 7}), "session survives release of borrowed parts");
+        } finally { assembled.release(); }
         LeavesConfig.protocol.bborProtocol = true;
         receive("bbor:subscribe", new byte[0]);
         sent.clear();
