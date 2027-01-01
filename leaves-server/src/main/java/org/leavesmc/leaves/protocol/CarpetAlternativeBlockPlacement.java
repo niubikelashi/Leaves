@@ -45,6 +45,8 @@ public class CarpetAlternativeBlockPlacement {
         // every axis, reach and the clicked block, and plugins see the physical hit, not flags.
         double x = hit.getLocation().x - hit.getBlockPos().getX();
         int offset = (int) x;
+        // An exact east-face hit includes the block's full width in addition to the flags.
+        if (hit.getDirection() == Direction.EAST && x == offset && (offset & 1) != 0) offset--;
         if (offset < 2 || (offset & 1) != 0 || offset > (mode == AlternativePlaceType.LITEMATICA ? 4096 : 142)) return hit;
         int code = (offset - 2) / 2;
         if (mode != AlternativePlaceType.LITEMATICA && (code & 15) > 6) return hit;
