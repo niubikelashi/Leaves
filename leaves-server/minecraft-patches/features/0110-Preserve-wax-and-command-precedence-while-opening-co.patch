@@ -1,0 +1,30 @@
+From 39648bdce224bdbcde7385d6eeec5466742b8f18 Mon Sep 17 00:00:00 2001
+From: compat-bot <compat-bot@localhost>
+Date: Fri, 1 Jan 2027 17:48:56 +0800
+Subject: [PATCH 110/117] Preserve wax and command precedence while opening
+ containers behind signs
+
+---
+ net/minecraft/world/level/block/SignBlock.java | 9 ++++++++-
+ 1 file changed, 8 insertions(+), 1 deletion(-)
+
+diff --git a/net/minecraft/world/level/block/SignBlock.java b/net/minecraft/world/level/block/SignBlock.java
+index e1d4ff5..165e8f5 100644
+--- a/net/minecraft/world/level/block/SignBlock.java
++++ b/net/minecraft/world/level/block/SignBlock.java
+@@ -132,7 +132,14 @@ public abstract class SignBlock extends BaseEntityBlock implements SimpleWaterlo
+                     return InteractionResult.SUCCESS_SERVER;
+                 } else if (executedClickCommand) {
+                     return InteractionResult.SUCCESS_SERVER;
+-                } else if (!this.otherPlayerIsEditingSign(player, sign)
++                }
++                if (org.leavesmc.leaves.LeavesConfig.modify.containerPassthrough && !player.isShiftKeyDown() && player instanceof ServerPlayer serverPlayer) {
++                    Direction face = this instanceof WallSignBlock || this instanceof WallHangingSignBlock
++                        ? state.getValue(HorizontalDirectionalBlock.FACING) : hitResult.getDirection();
++                    var result = serverPlayer.gameMode.tryContainerBehind(pos.relative(face.getOpposite()), face, InteractionHand.MAIN_HAND);
++                    if (result != InteractionResult.PASS) return result;
++                }
++                if (!this.otherPlayerIsEditingSign(player, sign)
+                     && player.mayBuild()
+                     && sign.getText(textSlot).hasEditableText(player.isTextFilteringEnabled())) {
+                     this.openTextEdit(player, sign, textSlot, io.papermc.paper.event.player.PlayerOpenSignEvent.Cause.INTERACT); // Paper - Add PlayerOpenSignEvent
