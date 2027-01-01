@@ -23,6 +23,10 @@ public class UpdateSuppressionEvent extends Event {
         this.throwable = throwable;
     }
 
+    public static @NotNull HandlerList getHandlerList() {
+        return handlers;
+    }
+
     @Override
     public @NotNull HandlerList getHandlers() {
         return handlers;
