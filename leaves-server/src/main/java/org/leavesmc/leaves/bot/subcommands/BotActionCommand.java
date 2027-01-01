@@ -99,13 +99,14 @@ public class BotActionCommand implements LeavesSubcommand {
         String index = args[2];
         if (index.equals("all")) {
             var actions = bot.getBotActions();
-            for (var action : List.copyOf(actions)) {
-                if (!actions.contains(action)) continue;
+            for (var run : ServerBotAction.snapshot(actions)) {
+                if (!run.isActive(actions)) continue;
+                var action = run.action();
                 BotActionStopEvent event = new BotActionStopEvent(
                     bot.getBukkitEntity(), action.getName(), action.getUUID(), BotActionStopEvent.Reason.COMMAND, sender
                 );
                 event.callEvent();
-                if (!event.isCancelled() && actions.remove(action)) {
+                if (!event.isCancelled() && run.detach(actions)) {
                     action.stop(bot, BotActionStopEvent.Reason.COMMAND);
                 }
             }
@@ -123,14 +124,15 @@ public class BotActionCommand implements LeavesSubcommand {
                 return;
             }
 
-            ServerBotAction<?> action = bot.getBotActions().get(i);
+            var run = bot.getBotActions().get(i).currentRun();
+            var action = run.action();
             BotActionStopEvent event = new BotActionStopEvent(
                 bot.getBukkitEntity(), action.getName(), action.getUUID(), BotActionStopEvent.Reason.COMMAND, sender
             );
             event.callEvent();
             if (!event.isCancelled()) {
-                // A synchronous listener may have removed this action or shifted its index.
-                if (bot.getBotActions().remove(action)) {
+                // A listener may have moved, removed or rescheduled the action.
+                if (run.detach(bot.getBotActions())) {
                     action.stop(bot, BotActionStopEvent.Reason.COMMAND);
                 }
                 sender.sendMessage(bot.getScoreboardName() + "'s " + action.getName() + " stopped.");
