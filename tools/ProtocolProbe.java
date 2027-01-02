@@ -160,12 +160,29 @@ public final class ProtocolProbe extends JavaPlugin implements Listener {
                 var data = new DiscardedPayload(Identifier.parse("probe:plugin"), new byte[]{1, 2});
                 pipe.writeInbound(new ServerboundCustomPayloadPacket(data));
                 var future = pipe.writeAndFlush(new ClientboundCustomPayloadPacket(data));
+                // EmbeddedChannel reports the caller as an event-loop thread, so Future.await can
+                // reject a blocking wait. Observe completion on this async probe worker only.
+                boolean pending = !future.isDone();
+                long start = System.nanoTime();
+                while (!future.isDone() && System.nanoTime() - start < 1_000_000_000L) {
+                    if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
+                    pipe.runPendingTasks();
+                    if (!future.isDone()) java.util.concurrent.locks.LockSupport.parkNanos(100_000L);
+                }
+                if (!future.isSuccess()) {
+                    throw new IllegalStateException("duplex " + mode + " write=" + future + " queues="
+                        + pipe.inboundMessages().size() + "/" + pipe.outboundMessages().size(), future.cause());
+                }
+                if (pending) getLogger().info("duplex completion " + mode + " ns=" + (System.nanoTime() - start) + " result=" + future);
                 ServerboundCustomPayloadPacket in = pipe.readInbound();
                 ClientboundCustomPayloadPacket out = pipe.readOutbound();
                 byte[] expected = new byte[]{1, (byte)(mode.equals("edit") ? 9 : 2)};
                 boolean ok = mode.equals("cancel") ? in == null && out == null : in != null && out != null &&
                     Arrays.equals(((DiscardedPayload) in.payload()).data(), expected) && Arrays.equals(((DiscardedPayload) out.payload()).data(), expected);
-                check(ok && future.isSuccess() && events == (mode.equals("off") ? 0 : 2), "duplex " + mode + " events=" + events);
+                check(ok && future.isSuccess() && events == (mode.equals("off") ? 0 : 2), "duplex " + mode + " events=" + events
+                    + " in=" + (in == null ? "null" : Arrays.toString(((DiscardedPayload) in.payload()).data()))
+                    + " out=" + (out == null ? "null" : Arrays.toString(((DiscardedPayload) out.payload()).data()))
+                    + " future=" + future + " queues=" + pipe.inboundMessages().size() + "/" + pipe.outboundMessages().size());
             }
             mode = "observe";
             LeavesConfig.mics.leavesPacketEvent = true;
